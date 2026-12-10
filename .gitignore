@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.codedna/
+.env
+node_modules/
+codedna/web/dist/
+*.egg-info/

@@ -1,0 +1,146 @@
+"""Pin committed Git objects in application-owned storage."""
+
+import os
+import re
+import shutil
+import sqlite3
+import stat
+import subprocess
+import tempfile
+import uuid
+from pathlib import Path
+
+
+def git(repo, *args, check=True):
+    env = {
+        k: os.environ[k]
+        for k in ("PATH", "SystemRoot", "TEMP", "TMP", "LANG")
+        if k in os.environ
+    }
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_TERMINAL_PROMPT="0",
+        GIT_ALLOW_PROTOCOL="https",
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_LFS_SKIP_SMUDGE="1",
+    )
+    result = subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.hooksPath=" + os.devnull,
+            "-c",
+            "credential.helper=",
+            "-c",
+            "http.followRedirects=false",
+            "-c",
+            "user.name=CodeDNA",
+            "-c",
+            "user.email=lab@localhost",
+            *args,
+        ],
+        cwd=repo,
+        env=env,
+        check=False,
+        capture_output=True,
+        timeout=90,
+    )
+    if check and result.returncode:
+        raise ValueError("Git could not complete " + args[0])
+    return result
+
+
+def out(repo, *args):
+    return git(repo, *args).stdout.decode("utf-8", "replace").strip()
+
+
+def transfer(source, dest, budget):
+    info = source.lstat()
+    if (
+        source.is_symlink()
+        or source.is_junction()
+        or getattr(info, "st_file_attributes", 0) & 1024
+    ):
+        raise ValueError("Linked Git metadata is unsupported")
+    if stat.S_ISDIR(info.st_mode):
+        dest.mkdir(exist_ok=True)
+        for item in source.iterdir():
+            if item.name == "info" and source.name == "objects":
+                if (item / "alternates").exists():
+                    raise ValueError("Shared object stores are unsupported")
+                continue
+            transfer(item, dest / item.name, budget)
+    elif stat.S_ISREG(info.st_mode):
+        budget[0] -= info.st_size
+        if budget[0] < 0:
+            raise ValueError("Local object store exceeds 256 MiB")
+        shutil.copyfile(source, dest)
+    else:
+        raise ValueError("Unsupported Git metadata")
+
+
+class Store:
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        with self.db() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS repositories(id TEXT PRIMARY KEY,name TEXT,head TEXT)"
+            )
+
+    def db(self):
+        return sqlite3.connect(self.root / "registry.sqlite")
+
+    def list(self):
+        with self.db() as db:
+            db.row_factory = sqlite3.Row
+            return [
+                dict(r)
+                for r in db.execute("SELECT * FROM repositories ORDER BY rowid DESC")
+            ]
+
+    def ingest(self, source):
+        key = uuid.uuid4().hex
+        remote = re.fullmatch(
+            r"https://github\.com/([\w-]+)/([\w.-]+?)(?:\.git)?/?", source, re.ASCII
+        )
+        local = None
+        if remote:
+            name = remote[2]
+            if name in (".", ".."):
+                raise ValueError("Invalid repository URL")
+        else:
+            if "://" in source or source.startswith(("//", "\\\\")):
+                raise ValueError("Use a public GitHub HTTPS URL or local directory")
+            local = Path(source).resolve()
+            if self.root.is_relative_to(local) or not (local / ".git").is_dir():
+                raise ValueError("Select a working repository outside managed storage")
+            name = local.name
+        with tempfile.TemporaryDirectory(dir=self.root) as work:
+            dest = Path(work) / "bare"
+            if remote:
+                git(work, "clone", "--bare", "--template=", "--", source, str(dest))
+            else:
+                meta = local / ".git"
+                if meta.is_symlink() or meta.is_junction():
+                    raise ValueError("Linked metadata is unsupported")
+                git(work, "init", "--bare", "--template=", str(dest))
+                budget = [256 * 1024**2]
+                for entry in ("objects", "refs", "packed-refs", "HEAD"):
+                    if (meta / entry).exists():
+                        transfer(meta / entry, dest / entry, budget)
+            head = out(dest, "rev-parse", "--verify", "HEAD^{commit}")
+            with self.db() as db:
+                db.execute("INSERT INTO repositories VALUES(?,?,?)", (key, name, head))
+                dest.rename(self.root / key)
+        return {"id": key, "name": name, "head": head}
+
+    def resolve(self, key):
+        with self.db() as db:
+            row = db.execute(
+                "SELECT head FROM repositories WHERE id=?", (key,)
+            ).fetchone()
+        if not row:
+            raise ValueError("Unknown repository")
+        return self.root / key, row[0]

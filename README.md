@@ -1,0 +1,36 @@
+# CodeDNA X
+
+Explore historical Python dependency graphs and investigate what happens when a commit is omitted. Each comparison pins its baseline to an immutable Git commit. A reconstructed tree can exist even when its tests cannot run.
+
+## Run locally
+
+Use Git 2.50 or newer, Python 3.12+ and uv. From the project directory:
+
+```powershell
+uv sync --locked
+uv run python -m codedna.demo
+uv run uvicorn codedna.app:app --host 127.0.0.1 --port 8765
+```
+
+Open [the dashboard](http://127.0.0.1:8765) or [the interactive API reference](http://127.0.0.1:8765/docs). Choose invoice-ledger, select “Correct the single-item pricing offset” in the timeline and reconstruct history. Inspect the changed paths, replayed commit mapping and graph snapshots. To explore a different repository, enter its public GitHub HTTPS URL or absolute local working-tree path. The import pins committed data and excludes working-tree edits, Git hooks and credentials.
+
+Git objects → historical AST graph → cited retrieval → omission replay → paired test report.
+
+The default retriever uses CPU lexical cosine and graph neighbors. For neural vector retrieval, run Ollama locally, pull all-minilm, and set CODEDNA_OLLAMA=1 in the service environment. Answers list extracted evidence. Each commit message is the author's recorded text. Inferred developer motivation requires separate corroboration.
+
+The optional Linux Docker runner requires a local python:3.12-slim image and CODEDNA_ENABLE_TESTS=1. Select paired sandbox tests in the laboratory. The baseline tests/ directory is held constant. Only standard-library unittest suites with their dependencies available in the image are supported. Runtime and coverage are distinct measurements. Coverage acquisition is pending.
+
+## Verify
+
+```powershell
+uv run python -m pytest -q
+uv run ruff check
+```
+
+## Scope
+
+Single-user loopback deployment. Standard SHA-1 repositories, first-parent timeline (200 revisions), up to 500 parsed Python files per snapshot, statically resolvable module imports. Replay supports omission on linear history. The alternative tree and replay mapping are reported before the temporary object store is removed. Downloadable patches, complete merge-DAG replay, issue ingestion, risk calibration and debt dashboards remain future work. Remote imports have a Git timeout and require operator supervision for disk usage.
+
+See [architecture](ARCHITECTURE.md), [research](RESEARCH.md), [security](SECURITY.md) and [verification status](PROGRESS.md).
+
+![Repository workspace captured during the browser test](docs/workspace.png)

@@ -1,0 +1,29 @@
+from test_store import fingerprint, history  # noqa: F401
+
+from codedna.replay import experiment
+from codedna.store import Store, git, out
+
+
+def test_omit(history, tmp_path):  # noqa: F811
+    source, ids = history
+    before = fingerprint(source)
+    store = Store(tmp_path / "state")
+    repo, head = store.resolve(store.ingest(str(source))["id"])
+    report = experiment(repo, head, ids[1])
+    assert report["status"] == "Reconstructed"
+    assert report["changed"] == ["price.py"]
+    assert report["replay"][0]["original"] == head
+    assert experiment(repo, head, ids[0])["status"] == "Unsupported history"
+    assert fingerprint(source) == before
+
+
+def test_conflict(history, tmp_path):  # noqa: F811
+    source, ids = history
+    (source / "price.py").write_text("def total(n):\n    return n * 2\n")
+    git(source, "commit", "-am", "Scale corrected price")
+    store = Store(tmp_path / "state")
+    repo, head = store.resolve(store.ingest(str(source))["id"])
+    report = experiment(repo, head, ids[1])
+    assert report["status"] == "Conflict"
+    assert report["paths"] == ["price.py"]
+    assert report["failed"] == out(source, "rev-parse", "HEAD")

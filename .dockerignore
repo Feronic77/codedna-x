@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!uv.lock
+!codedna/
+!codedna/**
+**/__pycache__/
