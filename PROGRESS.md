@@ -44,3 +44,19 @@ Linux Docker Engine 29.10.1 and Compose v5.8.1 were reachable from the per-user 
 The fixture checks that a single item priced at 1 totals 1. The independent automated Docker integration test reproduced the expected pair (1 passed in 5.27 s).
 
 Compose built and started project codedna-verify. Port 8765 was occupied, so CODEDNA_PORT=8766 published the container on loopback. Edge browser automation received HTTP 200, inspected invoice.py's dependency on price.py, retrieved cited evidence, and reconstructed the omission experiment. The composed dashboard remains running at http://127.0.0.1:8766. Paired execution was verified through the host runner; the web container has no Docker socket mount.
+
+## Labeled retrieval and citation evaluation
+
+Evaluated the unchanged application retriever on 14 pre-labeled invoice-ledger questions across all four revisions ending at 8384267f4c43f9fe8e81b58ff505c495485be30e. Twelve questions have evidence, including one requiring two import edges. Two negative controls ask about an invoice function before its introduction and encryption absent from the fixture. Both modes used local Ollama all-minilm (ID 1b226e2802db), identical questions and the same revision-filtered candidate facts. Hybrid adds a module-name graph boost of 0.3. This compares the incremental reranking effect; both modes already receive Git and graph facts.
+
+| Metric | Vector only | Temporal graph hybrid |
+| --- | ---: | ---: |
+| Answerable questions with relevant first citation | 11/12 | 10/12 |
+| Mean fraction of labeled evidence retrieved in first five | 100% | 100% |
+| Mean reciprocal rank of first relevant citation, cutoff five | 0.9583 | 0.9167 |
+| Returned citations verified against Git (including repeated occurrences) | 61/61 | 61/61 |
+| Negative controls correctly labeled insufficient evidence | 0/2 | 0/2 |
+
+Audit compared commit subjects with Git and checked each cited source line for the claimed definition or import at the selected revision. Import targets existed and all cited commits fell within the requested history. On the invoice-introduction question the module-name boost moved the function definition ahead of the relevant commit. Both modes ranked the invoice function definition ahead of the import line on the dependency question. On both negative controls they returned real but irrelevant evidence and labeled it supported. These results measure retrieval on a small controlled fixture. They do not establish that either mode generalizes better.
+
+Run uv run python -m evaluation.compare from the project root with Ollama running and the invoice-ledger demo registered (uv run python -m codedna.demo creates one). evaluation/compare.py contains the question labels and audit logic. evaluation/results.json preserves the measured run, including selected commits, ordered citations, classifications and audit outcomes. Rerunning replaces the JSON. Next evaluation priority is evidence sufficiency on negative controls and validation on an independently labeled larger repository.

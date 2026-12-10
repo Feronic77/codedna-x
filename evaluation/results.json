@@ -1,0 +1,1137 @@
+{
+  "history": [
+    "323a55072435637c28e78c3dee933ba12464ea8a",
+    "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+    "680368139a7121240d5615fac6d889f6cd95165b",
+    "8384267f4c43f9fe8e81b58ff505c495485be30e"
+  ],
+  "results": [
+    {
+      "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+      "question": "Which function calculates the charge at the initial revision?",
+      "gold": [
+        "price.py:1"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+      "question": "Which change corrected the amount billed for one product?",
+      "gold": [
+        "commit:2"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+      "question": "Which revision originally introduced item pricing?",
+      "gold": [
+        "commit:1"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+      "question": "Which local module does invoice depend on?",
+      "gold": [
+        "invoice.py:1"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+      "question": "Where is the invoice calculation function declared?",
+      "gold": [
+        "invoice.py:3"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+      "question": "Which change first computed invoice totals from line items?",
+      "gold": [
+        "commit:3"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+      "question": "Which files directly import price?",
+      "gold": [
+        "invoice.py:1",
+        "tests/test_price.py:2"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+      "question": "Where is the single item regression test method defined?",
+      "gold": [
+        "tests/test_price.py:5"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Pin single-item price in a regression test",
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "commit:4",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Pin single-item price in a regression test",
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "commit:4",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+      "question": "Which class groups the pricing tests?",
+      "gold": [
+        "tests/test_price.py:4"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+      "question": "Which revision added a regression check for the item charge?",
+      "gold": [
+        "commit:4"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Pin single-item price in a regression test",
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "commit:4",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Pin single-item price in a regression test",
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "commit:4",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+      "question": "Where is the function named total defined?",
+      "gold": [
+        "price.py:1"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines test_single_item",
+            "path": "tests/test_price.py",
+            "line": 5,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:5",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+      "question": "Which price dependency does the invoice module import?",
+      "gold": [
+        "invoice.py:1"
+      ],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py imports price.py",
+            "path": "tests/test_price.py",
+            "target": "price.py",
+            "line": 2,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:2",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "price.py:1",
+            "valid": true
+          },
+          {
+            "text": "tests/test_price.py defines Pricing",
+            "path": "tests/test_price.py",
+            "line": 4,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "tests/test_price.py:4",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+      "question": "Which invoice function exists at this revision?",
+      "gold": [],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          },
+          {
+            "text": "price.py defines total",
+            "path": "price.py",
+            "line": 1,
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "price.py:1",
+            "valid": true
+          }
+        ]
+      }
+    },
+    {
+      "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+      "question": "Which module encrypts customer payment details?",
+      "gold": [],
+      "vector": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          }
+        ]
+      },
+      "hybrid": {
+        "classification": "Supported by repository evidence",
+        "hits": [
+          {
+            "text": "Commit message: Introduce line-item pricing",
+            "commit": "323a55072435637c28e78c3dee933ba12464ea8a",
+            "key": "commit:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Compute invoice totals from line items",
+            "commit": "680368139a7121240d5615fac6d889f6cd95165b",
+            "key": "commit:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py defines invoice",
+            "path": "invoice.py",
+            "line": 3,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:3",
+            "valid": true
+          },
+          {
+            "text": "invoice.py imports price.py",
+            "path": "invoice.py",
+            "target": "price.py",
+            "line": 1,
+            "commit": "8384267f4c43f9fe8e81b58ff505c495485be30e",
+            "key": "invoice.py:1",
+            "valid": true
+          },
+          {
+            "text": "Commit message: Correct the single-item pricing offset",
+            "commit": "80e39bf5b248df5758e7ee350eb22f9f18bb6f9c",
+            "key": "commit:2",
+            "valid": true
+          }
+        ]
+      }
+    }
+  ]
+}
