@@ -15,3 +15,19 @@ Replay uses git merge-tree with the original parent explicitly named as the merg
 ## Pending and next verification
 
 Run the CI Docker integration test on Linux with the base image present. It expects the baseline to pass and the alternative to fail on the same controlled regression suite. This comparison has not yet run here. Probe Ollama embeddings, measure vector-only against graph-assisted retrieval on labeled questions, and validate Docker Compose deployment. Expand snapshot coverage, import resolution, redaction and resource controls before broader use. GitHub metadata enrichment, additional historical interventions and the advanced analysis modules remain pending. No remote repository was created.
+
+## Runtime verification · 2026-12-10
+
+### Docker pricing experiment
+
+With CODEDNA_ENABLE_TESTS=1, the application reconstructed the alternative from invoice-ledger head 8384267f4c43f9fe8e81b58ff505c495485be30e, omitting pricing fix 80e39bf5b248df5758e7ee350eb22f9f18bb6f9c. The paired runner returned Unavailable. No test pass, failure or timing was observed. Windows reported WSL uninstalled. Docker CLI, Docker Desktop and the engine service were absent.
+
+### Docker Compose deployment
+
+Verified the downloaded standalone Compose v5.8.1 CLI against its published SHA-256 digest. Configuration validation passed. A real isolated-project up --build --detach attempt exited 1 while connecting to the missing docker_engine named pipe. Image build, startup and HTTP checks remain pending. After WSL 2 and Docker Desktop are available, check port 8765 for the existing native service before retrying deployment.
+
+### Ollama semantic search
+
+Installed Ollama 0.40.21 for the current Windows user, then pulled all-minilm:latest (45 MB, ID 1b226e2802db). The live API integration test passed in 58.94 seconds including fixture creation and model startup. For the paraphrase “Which revision fixed the amount charged for one product?”, the pricing-fix commit 65715d0002aee6be8b2dde59bf2e6c95b7880b0b ranked first in both embedding-only and hybrid mode. Querying the earliest revision returned only evidence from that revision. Ollama reported 100% GPU placement. This is one labeled question and cannot establish a retrieval quality advantage. Reproduce with CODEDNA_OLLAMA=1 and uv run python -m pytest -qs tests/test_ollama.py. Enable that variable in the API server environment to use semantic retrieval there.
+
+The integration test uncovered an incorrect fixture lookup also present in the Docker test. Both checks now pass the repository ID to the API or registry. The Docker runtime outcome still needs measurement. Next action requires the owner to enable WSL in elevated PowerShell and start Docker Desktop using Linux containers.

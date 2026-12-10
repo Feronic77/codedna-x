@@ -16,7 +16,7 @@ from codedna.store import Store
 )
 def test_real_pair(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEDNA_STATE", str(tmp_path))
-    repo, head = Store(tmp_path).resolve(create())
+    repo, head = Store(tmp_path).resolve(create()["id"])
     fix = timeline(repo, head)[2]["commit"]
     result = experiment(repo, head, fix, paired)
     assert result["tests"]["baseline"]["status"] == "Passed"
