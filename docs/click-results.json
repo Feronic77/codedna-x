@@ -1,0 +1,76 @@
+[
+  {
+    "dashboard_report": "6cb7d91e53e6418ea16133d9abdf789f",
+    "baseline": "fc5c7f45da0a4443f60ba2d322fe4bf829977739",
+    "omitted": "150d1071d69c5cdad7de78590013ffe56cf9e3bb",
+    "alternative_tree": "55dc5a5799afe6c3084ba4a71b418c2f8e57dad1",
+    "reused_from": null,
+    "tests": {
+      "image": "sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0df6bb043e4764b065a8f37",
+      "suite_commit": "150d1071d69c5cdad7de78590013ffe56cf9e3bb",
+      "suite_tree": "76f88b0ced65a96973fcfaac74eff19e914dbff1",
+      "baseline": {
+        "passed": 1969,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 25,
+        "exit": 0,
+        "wall_seconds": 6.843,
+        "failures": []
+      },
+      "alternative": {
+        "passed": 1963,
+        "failed": 6,
+        "errors": 0,
+        "skipped": 25,
+        "exit": 1,
+        "wall_seconds": 6.734,
+        "failures": [
+          "tests.test_termui::test_progressbar_lands_on_final_position[iterate-3]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[iterate-7]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[iterate-25]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[update-3]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[update-7]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[update-25]"
+        ]
+      }
+    }
+  },
+  {
+    "dashboard_report": "dc7349418cfe46b28682b2dc65aef94e",
+    "baseline": "f36d58bbd7f188178de2d4fe1d0292c510375ca7",
+    "omitted": "150d1071d69c5cdad7de78590013ffe56cf9e3bb",
+    "alternative_tree": "7c55016bc9500edfe9c0e577da584a68ff868612",
+    "reused_from": "6cb7d91e53e6418ea16133d9abdf789f",
+    "tests": {
+      "image": "sha256:860795b2621c3c7f716bc8a618e9cccc284d3f0c9a5f1678b041df0ea156ea79",
+      "suite_commit": "f36d58bbd7f188178de2d4fe1d0292c510375ca7",
+      "suite_tree": "23c6a314ccda6f3d67996410c5ea44295e43e077",
+      "baseline": {
+        "passed": 1971,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 25,
+        "exit": 0,
+        "wall_seconds": 6.562,
+        "failures": []
+      },
+      "alternative": {
+        "passed": 1965,
+        "failed": 6,
+        "errors": 0,
+        "skipped": 25,
+        "exit": 1,
+        "wall_seconds": 6.282,
+        "failures": [
+          "tests.test_termui::test_progressbar_lands_on_final_position[iterate-3]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[iterate-7]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[iterate-25]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[update-3]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[update-7]",
+          "tests.test_termui::test_progressbar_lands_on_final_position[update-25]"
+        ]
+      }
+    }
+  }
+]

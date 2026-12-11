@@ -18,7 +18,13 @@ Git objects → historical AST graph → cited retrieval → omission replay →
 
 The default retriever uses CPU lexical cosine and graph neighbors. For neural vector retrieval, run Ollama locally, pull all-minilm, and set CODEDNA_OLLAMA=1 in the service environment. Answers list extracted evidence. Each commit message is the author's recorded text. Inferred developer motivation requires separate corroboration.
 
-The optional Linux Docker runner requires a local python:3.12-slim image and CODEDNA_ENABLE_TESTS=1. Select paired sandbox tests in the laboratory. The baseline tests/ directory is held constant. Only standard-library unittest suites with their dependencies available in the image are supported. Runtime and coverage are distinct measurements. Coverage acquisition is pending.
+For the invoice demo, enable paired unittest runs with a local Linux Docker engine, the python:3.12-slim image and CODEDNA_ENABLE_TESTS=1 in the server environment. For upstream pytest suites, build an image with their dependencies. The [Click walkthrough](docs/click-reproduction.md) includes the image builds, GitHub authentication prerequisite, dashboard steps and measured results.
+
+## Investigate a real regression
+
+Ask “Trace ProgressBar.render_finish to paired test results” on the pinned Click revision in the walkthrough. CodeDNA X follows the function to the issue, closing PR and Git merge. Removing that merge and running the same upstream suite on both snapshots tests whether the recorded behavior survives.
+
+![Paired pytest outcomes in the Click experiment dashboard](docs/click-paired-tests.png)
 
 ## Verify
 
@@ -29,7 +35,7 @@ uv run ruff check
 
 ## Scope
 
-Single-user loopback deployment. Standard SHA-1 repositories, first-parent timeline (200 revisions), up to 500 parsed Python files per snapshot, statically resolvable module imports. Replay supports omission on linear history. The alternative tree and replay mapping are reported before the temporary object store is removed. Downloadable patches, complete merge-DAG replay, issue ingestion, risk calibration and debt dashboards remain future work. Remote imports have a Git timeout and require operator supervision for disk usage.
+Single-user loopback deployment. Standard SHA-1 repositories, first-parent timeline (200 revisions), up to 500 parsed Python files per snapshot, statically resolvable module imports. Replay supports linear and first-parent omission, applying a fix earlier, retaining an earlier function body and reversing a selected decision. The alternative tree and replay mapping are reported before the temporary object store is removed. The dashboard exposes GitHub issue and PR evidence, conflict resolution, saved JSON reports, static debt signals and explainable risk scores. Full merge-DAG reconstruction, measured coverage and risk calibration remain open. Remote imports have a Git timeout and require operator supervision for disk usage.
 
 See [architecture](ARCHITECTURE.md), [research](RESEARCH.md), [security](SECURITY.md) and [verification status](PROGRESS.md).
 
