@@ -66,6 +66,7 @@
 <label>Closing GitHub issue number <input id="experiment-issue" type="number" min="1" placeholder="Optional"></label>
 <label>Conflict resolutions <textarea id="resolutions" rows="4" placeholder='{"replayed commit SHA": {"file path": "replacement text"}}'></textarea></label>
 </details>
+<div id="reuse-resolutions" hidden><p id="reuse-resolution-source"></p><button id="clear-reuse" type="button">Clear saved resolutions</button></div>
 <button id="run">Run experiment</button>
 <label>Saved experiments <select id="saved-reports"><option value="">Select a report</option></select></label>
 <div id="report" aria-live="polite"></div>

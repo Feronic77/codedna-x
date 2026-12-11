@@ -1,9 +1,15 @@
 const el=id=>document.getElementById(id);
 const api=async(url,body)=>{const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(!r.ok)throw Error((await r.json()).detail||r.statusText);return r.json()};
 const route=()=>'/api/repositories/'+el('repo').value;
+function setReuseSource(id){
+    el('reuse-resolutions').hidden=!id;
+    el('reuse-resolutions').dataset.report=id;
+    el('reuse-resolution-source').textContent=id?'Using saved resolutions from report '+id:'';
+}
 async function busy(fn){document.querySelector('main').inert=true;el('status').textContent='Working…';try{await fn();el('status').textContent='Ready'}catch(e){el('status').textContent=e.message}finally{document.querySelector('main').inert=false}}
 async function repos(id){const rows=await api('/api/repositories');el('repo').replaceChildren(...rows.map(x=>new Option(x.name,x.id)));if(id)el('repo').value=id;if(rows.length)await historyView();else el('metrics').textContent='Import a repository to explore its history.'}
 async function historyView(){
+    setReuseSource('');
     const rows=await api(route()+'/history');
     for(const id of ['rev','baseline']){
         el(id).replaceChildren(...rows.map(x=>new Option(x.commit.slice(0,9)+' · '+x.message,x.commit)));
@@ -616,6 +622,37 @@ function renderReport(report){
         :report.decision?' · Reversed decision '+report.decision.commit.slice(0,12)
         :' · Omitted '+report.omitted.slice(0,12));
     panel.append(heading,provenance);
+    if(report.reuse_resolutions_from){
+        const reuse=document.createElement('p');
+        const count=report.replay.filter(step=>step.reused_resolution).length;
+        reuse.textContent='Source report '+report.reuse_resolutions_from+' · Reused resolutions at '+count+' replay steps';
+        panel.append(reuse);
+        if(report.reuse_mismatch){
+            const notice=document.createElement('p');
+            notice.textContent='The saved resolution did not match the new conflict. Review the current draft.';
+            panel.append(notice);
+        }
+    }
+    if(report.reuse_settings){
+        const reuse=document.createElement('button');
+        reuse.textContent='Use saved resolutions in new replay';
+        reuse.onclick=()=>{
+            const settings=report.reuse_settings;
+            el('intervention').value=settings.revert_decision?'revert':settings.apply_after?'earlier':'omit';
+            el('intervention').onchange();
+            el('experiment-omit-sha').value=settings.revert_decision || settings.omit;
+            el('experiment-baseline-sha').value=settings.baseline;
+            el('apply-after').value=settings.apply_after || '';
+            el('suite-commit').value=settings.suite_commit || '';
+            el('runner').value=settings.runner || (settings.tests?'unittest':'');
+            el('experiment-issue').value=settings.issue || '';
+            el('omit-merge').checked=settings.omit_merge;
+            el('resolutions').value='';
+            setReuseSource(report.id);
+            el('run').focus();
+        };
+        panel.append(reuse);
+    }
     if(report.replay_mode==='first_parent'){
         const replay=document.createElement('p');
         replay.textContent='First-parent replay · '+report.replay.length+' downstream commits applied';
@@ -717,6 +754,7 @@ el('saved-reports').onchange=()=>{
     if(id)busy(async()=>renderReport(await api(route()+'/experiments/'+id)));
     else el('report').replaceChildren();
 };
+el('clear-reuse').onclick=()=>setReuseSource('');
 el('run').onclick=()=>{
     if(!el('repo').value)return;
     busy(async()=>{
@@ -733,6 +771,7 @@ el('run').onclick=()=>{
             query.omit_merge=el('omit-merge').checked;
             if(el('experiment-issue').value)query.issue=Number(el('experiment-issue').value);
             if(el('resolutions').value.trim())query.resolutions=JSON.parse(el('resolutions').value);
+            if(el('reuse-resolutions').dataset.report)query.reuse_resolutions_from=el('reuse-resolutions').dataset.report;
         }
         if(el('intervention').value==='earlier'){
             query.apply_after=el('apply-after').value.trim();
@@ -747,5 +786,6 @@ el('run').onclick=()=>{
 el('intervention').onchange=()=>{
     el('apply-after-field').hidden=el('intervention').value!=='earlier';
     el('retain-fields').hidden=el('intervention').value!=='retain';
+    if(el('intervention').value==='retain')setReuseSource('');
 };
 busy(repos);

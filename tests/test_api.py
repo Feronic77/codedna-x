@@ -133,6 +133,23 @@ def test_guided_conflict_retry(history, tmp_path, monkeypatch):  # noqa: F811
         }
     ]
     assert restored["final_diff"] == preview
+    assert "_reusable" not in restored
+    assert "resolutions" not in restored["reuse_settings"]
+    reuse = {
+        "omit": ids[1],
+        "reuse_resolutions_from": result["report_id"],
+    }
+    reused = client.post(route, json=reuse).json()
+    assert reused["status"] == "Reconstructed"
+    assert reused["report_id"] != result["report_id"]
+    assert reused["alternative_tree"] == result["alternative_tree"]
+    assert reused["replay"][-1]["reused_resolution"] is True
+    assert reused["conflict_resolutions"] == restored["conflict_resolutions"]
+    other = client.post("/api/repositories", json={"source": str(source)}).json()["id"]
+    assert (
+        client.post(f"/api/repositories/{other}/experiments", json=reuse).status_code
+        == 400
+    )
     assert client.get(saved_url).json()["status"] == "Conflict"
     assert (
         client.post(

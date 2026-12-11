@@ -195,6 +195,9 @@ class Store:
             raise ValueError("Unknown experiment report")
         report = json.loads(row[0])
         if not include_retry:
+            reusable = report.pop("_reusable", None)
+            if reusable is not None:
+                report["reuse_settings"] = reusable["settings"]
             retry = report.pop("_retry", None)
             if retry is not None:
                 report["can_retry"] = bool(report["paths"]) and all(

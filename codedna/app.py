@@ -83,6 +83,7 @@ class Intervention(BaseModel):
     runner: Literal["pytest", "unittest"] | None = None
     omit_merge: bool = False
     resolutions: dict[str, dict[str, str]] = Field(default_factory=dict)
+    reuse_resolutions_from: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
     issue: int | None = Field(default=None, ge=1, le=999999999)
 
 
@@ -218,6 +219,7 @@ def run_experiment(
             or body.apply_after is not None
             or body.omit_merge
             or body.resolutions
+            or body.reuse_resolutions_from
             or body.issue
         ):
             raise ValueError(
@@ -246,9 +248,22 @@ def run_experiment(
         )
         saved = store.save_report(key, mode, result)
         return {**result, "report_id": saved["id"]}
+    reuse_contexts = {}
+    saved_choices = []
+    resolution_text = body.resolutions.copy()
+    if body.reuse_resolutions_from:
+        source = store.report(key, body.reuse_resolutions_from, include_retry=True)
+        reusable = source.get("_reusable")
+        if not reusable or source["status"] != "Reconstructed":
+            raise ValueError("This report has no reusable conflict resolutions")
+        for commit, files in reusable["resolutions"].items():
+            if commit not in resolution_text:
+                resolution_text[commit] = files
+                reuse_contexts[commit] = reusable["contexts"][commit]
+        saved_choices = source.get("conflict_resolutions", [])
     replacements = {
         commit: {path: text.encode() for path, text in paths.items()}
-        for commit, paths in body.resolutions.items()
+        for commit, paths in resolution_text.items()
     }
     if (
         sum(
@@ -286,19 +301,46 @@ def run_experiment(
         resolutions=replacements,
         apply_after=body.apply_after,
         revert_decision=body.revert_decision is not None,
-        include_diff=bool(conflict_resolutions),
+        include_diff=bool(conflict_resolutions or body.reuse_resolutions_from),
+        reuse_contexts=reuse_contexts,
     )
     if citation:
         result["citation"] = citation
         result["citation_revision"] = evidence_revision
     if retry_of:
         result["retry_of"] = retry_of
-    if conflict_resolutions:
-        result["conflict_resolutions"] = conflict_resolutions
+    applied = {
+        step["original"]: step for step in result["replay"] if step.get("resolutions")
+    }
+    reused = {
+        commit for commit, step in applied.items() if step.get("reused_resolution")
+    }
+    if body.reuse_resolutions_from:
+        result["reuse_resolutions_from"] = body.reuse_resolutions_from
+    choices = [item for item in saved_choices if item["commit"] in reused]
+    choices.extend(
+        item for item in conflict_resolutions if item["commit"] not in reused
+    )
+    if choices:
+        result["conflict_resolutions"] = choices
     saved_result = result
     if result["status"] == "Conflict":
         settings = body.model_dump() | {"baseline": baseline, "suite_commit": suite}
         saved_result = {**result, "_retry": settings}
+    elif result["status"] == "Reconstructed" and applied:
+        settings = body.model_dump(exclude={"resolutions", "reuse_resolutions_from"})
+        settings.update(baseline=baseline, suite_commit=suite)
+        saved_result = {
+            **result,
+            "_reusable": {
+                "settings": settings,
+                "resolutions": {commit: resolution_text[commit] for commit in applied},
+                "contexts": {
+                    commit: step["resolution_context"]
+                    for commit, step in applied.items()
+                },
+            },
+        }
     saved = store.save_report(key, mode, saved_result)
     return {**result, "report_id": saved["id"]}
 

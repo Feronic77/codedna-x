@@ -356,3 +356,22 @@ The retry ran the same pinned Click suite and Docker image as the previous exper
 All six failures came from the [upstream progress-bar regression test](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests/test_termui.py#L111). Verified that report `fed43fa6bcec421c95f3c0d56c2e4089` displayed the choices and diff after reloading Edge and that the JSON download matched. The export is `.codedna/click-conflict-audit-report.json`.
 
 The Docker-enabled CodeDNA X suite passed 33 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. The API regression test checks invalid choice counts, stored choices, and the final diff from the replayed tree. Ruff, JavaScript syntax and diff checks passed.
+
+## Reuse saved replay resolutions · Click · 2026-12-11
+
+Completed replay reports now offer **Use saved resolutions in new replay**. The dashboard loads the source settings and allows the operator to edit the new replay inputs. Replacement bytes stay in private registry metadata. A saved edit is applied only when the conflicted commit, paths, replay tree, merge base, and incoming revision match. A mismatch stops at the conflict for review. The new report records the source report, marks applied replay steps, and preserves their recorded block choices.
+
+Older reports contain hashes, choices, and a bounded diff, so they cannot act as exact replacement sources. A fresh guided resolution creates a reusable report.
+
+In Edge, reopened Click's `CHANGES.md` conflict from the [PR #3769 omission](https://github.com/pallets/click/pull/3769) at [downstream merge fc5c7f45](https://github.com/pallets/click/commit/fc5c7f45da0a4443f60ba2d322fe4bf829977739). Resolved it once to create source report `0d5509e489e3402b8ffb1f5309600fa4`, then used its reuse button to start a new experiment. The new request supplied the source report ID with no manual replacements. The replay used the saved resolution at the downstream merge and produced the same tree `55dc5a5799afe6c3084ba4a71b418c2f8e57dad1`, diff, and custom block choice. The byte-level fingerprint of the managed Click repository was unchanged.
+
+The new replay used the same [pinned upstream suite](https://github.com/pallets/click/tree/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests) and isolated Click image.
+
+| Snapshot | Passed | Failed | Errors | Skipped | Exit | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 1,969 | 0 | 0 | 25 | 0 | 6.562 s |
+| Replay with saved resolution | 1,963 | 6 | 0 | 25 | 1 | 6.360 s |
+
+All six failures were from the [upstream progress-bar regression test](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests/test_termui.py#L111). Verified the source reference in dashboard report `5b5eb1c933994238a426f16be0b4dde0` and checked its JSON download at `.codedna/click-reused-resolution-report.json`. The download excludes private replacement text.
+
+The Docker-enabled CodeDNA X suite passed 33 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Regression tests exercise same-repository reuse, cross-repository rejection, and a mismatched context that stops before tests. Ruff, JavaScript syntax, and diff checks passed.

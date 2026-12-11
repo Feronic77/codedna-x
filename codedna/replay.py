@@ -76,6 +76,7 @@ def experiment(
     apply_after=None,
     revert_decision=False,
     include_diff=False,
+    reuse_contexts=None,
 ):
     if revert_decision and apply_after is not None:
         raise ValueError(
@@ -175,13 +176,23 @@ def experiment(
                 paths = parts[1:]
                 paths = paths[: paths.index("")] if "" in paths else paths
                 replacements = (resolutions or {}).get(original, {})
-                if not paths or set(paths) != replacements.keys():
+                context = {
+                    "current_tree": out(lab, "rev-parse", current + "^{tree}"),
+                    "merge_base": delta_base,
+                    "incoming": delta_target,
+                }
+                expected = (reuse_contexts or {}).get(original)
+                mismatch = expected is not None and (
+                    expected != context or set(paths) != replacements.keys()
+                )
+                if not paths or mismatch or set(paths) != replacements.keys():
                     return dict(
                         report,
                         status="Conflict",
                         failed=original,
                         paths=paths,
                         conflict_files=conflict_files(lab, tree, paths),
+                        reuse_mismatch=mismatch,
                     )
                 git(lab, "read-tree", tree)
                 for path in paths:
@@ -215,7 +226,9 @@ def experiment(
             if apply_after is not None or revert_decision:
                 entry["action"] = action
             if resolved:
-                entry["resolutions"] = resolved
+                entry.update(resolutions=resolved, resolution_context=context)
+                if expected is not None:
+                    entry["reused_resolution"] = True
             report["replay"].append(entry)
         result = complete_experiment(lab, head, current, report, runner)
         if include_diff:

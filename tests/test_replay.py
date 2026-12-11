@@ -148,3 +148,15 @@ def test_conflict(history, tmp_path):  # noqa: F811
     assert resolved["status"] == "Reconstructed"
     assert resolved["replay"][-1]["resolutions"][0]["path"] == "price.py"
     assert resolved["tests"]["status"] == "Verified"
+    context = resolved["replay"][-1]["resolution_context"]
+    mismatched = experiment(
+        repo,
+        head,
+        ids[1],
+        inspect_replay,
+        resolutions={head: {"price.py": replacement}},
+        reuse_contexts={head: {**context, "current_tree": "0" * 40}},
+    )
+    assert mismatched["status"] == "Conflict"
+    assert mismatched["reuse_mismatch"] is True
+    assert mismatched["tests"]["status"] == "Not run"
