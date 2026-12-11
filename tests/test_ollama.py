@@ -32,5 +32,5 @@ def test_live_semantic_search(tmp_path, monkeypatch):
     previous = history[-1]["commit"]
     early = client.post(route + "/ask", json={"query": query, "commit": previous})
     early.raise_for_status()
-    assert early.json()["evidence"]
-    assert all(fact["commit"] == previous for fact in early.json()["evidence"])
+    assert early.json()["classification"] == "Insufficient evidence"
+    assert early.json()["evidence"] == []

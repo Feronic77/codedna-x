@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 from functools import cache
 from pathlib import Path
 
@@ -89,7 +90,12 @@ def main():
                 hits.append(dict(**fact, key=key, valid=valid))
             row[mode] = {"classification": response["classification"], "hits": hits}
         results.append(row)
-    Path("evaluation/results.json").write_text(
+    output = (
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else store.root / "invoice-evaluation.json"
+    )
+    output.write_text(
         json.dumps({"history": history, "results": results}, indent=2) + "\n",
         encoding="utf-8",
     )
