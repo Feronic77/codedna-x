@@ -5,6 +5,14 @@
 <article><h2>Dependency explorer</h2><p id="metrics"></p><div id="network"></div><pre id="detail"></pre></article>
 <article><h2>Repository assistant</h2><form id="ask"><input id="query" required aria-label="Question" placeholder="Which modules import pricing?"><button>Find evidence</button></form><div id="evidence"></div></article>
 <article>
+<h2>Architectural Decision DNA</h2>
+<form id="decision-form">
+<label>GitHub issue number <input id="decision-issue" type="number" min="1" max="999999999" required></label>
+<button>Trace decision</button>
+</form>
+<div id="decision-evidence" aria-live="polite"></div>
+</article>
+<article>
 <h2>Counterfactual laboratory</h2>
 <p>Choose a historical change and a baseline for comparison.</p>
 <label>Intervention <select id="intervention"><option value="omit">Omit commit</option><option value="earlier">Apply fix earlier</option><option value="retain">Retain previous function implementation</option><option value="revert">Revert architectural decision</option></select></label>

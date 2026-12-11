@@ -54,3 +54,9 @@ The temporary commit uses the baseline as its parent. Saved JSON records the bas
 ### Revert an architectural decision
 
 POST /api/repositories/{id}/experiments accepts revert_decision with a commit SHA and an optional later baseline. This is a user-selected historical change. The engine inverts that commit's parent-to-child tree delta on top of the baseline in a temporary repository. It does not rebuild history by omitting the commit. The decision must be on the baseline's first-parent chain. A two-parent decision merge requires the first-parent opt-in. A conflict blocks test execution until an explicit resolution replaces exactly the files reported for that decision SHA. The saved report captures the decision, parent, baseline, resolution blob IDs, synthetic tree, and paired results. For a supplied GitHub issue, Q&A verifies its closing PR and merge at the baseline before attaching the citation.
+
+### Architectural Decision DNA
+
+GET /api/repositories/{id}/decisions/{issue} accepts an optional commit query parameter. The dashboard's Trace decision form uses the selected historical revision. It starts from a user-selected GitHub issue, checks the explicit closing PR and Git ancestry, shows bounded prose excerpts from the issue and PR, and compares the merge's first-parent changed paths with the selected Git tree. Each visible source path links to its pinned GitHub revision. File comparison reports tree differences and cannot establish whether the original rationale still applies.
+
+Historical views respect the closure cutoff and omit descriptions updated after it. Related saved decision-reversal experiments are linked when their baselines are in scope. The trace does not classify issues automatically or infer author intent. Public description lookups use GitHub REST. The closure chain uses the existing authenticated gh workflow.

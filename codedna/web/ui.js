@@ -14,7 +14,7 @@ async function historyView(){
     await graph();
     await loadReports();
 }
-async function graph(){for(const id of ['network','detail','evidence'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
+async function graph(){for(const id of ['network','detail','evidence','decision-evidence'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
 el('importer').onsubmit=e=>{e.preventDefault();busy(async()=>repos((await api('/api/repositories',{source:el('source').value.trim()})).id))};
 el('repo').onchange=()=>busy(historyView);el('rev').onchange=()=>busy(graph);
 function citationLink(url,text){
@@ -63,6 +63,77 @@ el('ask').onsubmit=event=>{
             evidence.append(item);
         }
     });
+};
+function renderDecision(result){
+    const panel=el('decision-evidence');
+    panel.replaceChildren();
+    const heading=document.createElement('h3');
+    heading.textContent=result.issue_description?.title||'Issue #'+result.issue;
+    const status=document.createElement('p');
+    status.textContent=result.status+' · Revision '+result.revision.slice(0,12);
+    panel.append(heading,status);
+    if(!result.chain){
+        const reason=document.createElement('p');
+        reason.textContent=result.reason;
+        panel.append(reason);
+        return;
+    }
+    const chain=document.createElement('p');
+    const closure=result.chain.closing_pull_request;
+    chain.append(citationLink(result.chain.url,'Issue #'+result.issue),' → ',
+        citationLink(closure.url,'PR #'+closure.number),' → ',
+        citationLink(result.decision.url,'Merge '+result.decision.commit.slice(0,12)));
+    panel.append(chain);
+    for(const [label,description] of [
+        ['Recorded proposal and rationale',result.issue_description],
+        ['Recorded implementation',result.pr_description]
+    ]){
+        const title=document.createElement('h4');
+        title.textContent=label;
+        panel.append(title);
+        if(!description?.excerpts.length){
+            const missing=document.createElement('p');
+            missing.textContent='No description excerpt is available at this revision.';
+            panel.append(missing);
+            continue;
+        }
+        const excerpts=document.createElement('blockquote');
+        excerpts.textContent=description.excerpts.join('\n\n');
+        panel.append(excerpts,citationLink(description.url,'Open source'));
+    }
+    const files=document.createElement('h4');
+    files.textContent='Changed paths ('+result.file_count+')';
+    const list=document.createElement('ul');
+    for(const file of result.files){
+        const li=document.createElement('li');
+        li.append(file.selected_url?citationLink(file.selected_url,file.path):file.path,
+            file.selected_state==='matches_merge'?' · Matches merge at selected revision':' · Differs from merge at selected revision');
+        if(file.merge_url)li.append(' · ',citationLink(file.merge_url,'View at merge'));
+        list.append(li);
+    }
+    panel.append(files,list);
+    if(result.experiments.length){
+        const title=document.createElement('h4');
+        title.textContent='Related counterfactual reports';
+        panel.append(title);
+        for(const experiment of result.experiments){
+            const button=document.createElement('button');
+            button.textContent=experiment.mode+' · baseline '+experiment.baseline.slice(0,12);
+            button.onclick=()=>busy(async()=>{
+                await loadReports(experiment.id);
+                renderReport(await api(route()+'/experiments/'+experiment.id));
+                el('report').scrollIntoView();
+            });
+            panel.append(button);
+        }
+    }
+}
+el('decision-form').onsubmit=event=>{
+    event.preventDefault();
+    if(!el('repo').value)return;
+    busy(async()=>renderDecision(await api(
+        route()+'/decisions/'+el('decision-issue').value+'?commit='+el('rev').value
+    )));
 };
 async function loadReports(selected=''){
     const rows=await api(route()+'/experiments');

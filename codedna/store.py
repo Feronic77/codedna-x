@@ -194,3 +194,16 @@ class Store:
         if not row:
             raise ValueError("Unknown experiment report")
         return json.loads(row[0])
+
+    def decision_reports(self, key, sha):
+        with self.db() as db:
+            rows = db.execute(
+                "SELECT id, json_extract(body, '$.baseline'), json_extract(body, '$.mode'),"
+                " json_extract(body, '$.status') FROM experiment_reports WHERE repository_id=?"
+                " AND json_extract(body, '$.decision.commit')=? ORDER BY rowid DESC LIMIT 10",
+                (key, sha),
+            )
+            return [
+                {"id": report, "baseline": baseline, "mode": mode, "status": status}
+                for report, baseline, mode, status in rows
+            ]

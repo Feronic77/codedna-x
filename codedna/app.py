@@ -5,19 +5,21 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from fastapi import Path as ApiPath
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .analysis import revision, snapshot, timeline
+from .decisions import trace
 from .github_evidence import lookup
 from .pytest_runner import run_upstream
 from .replay import experiment
 from .retain import retain_function
 from .retrieve import ask
 from .sandbox import paired
-from .store import Store
+from .store import Store, git
 
 app = FastAPI(title="CodeDNA X")
 app.add_middleware(
@@ -106,6 +108,31 @@ def question(key: str, body: Question):
     if github is not None:
         return github
     return ask(repo, selected, body.query, body.hybrid)
+
+
+@app.get("/api/repositories/{key}/decisions/{number}")
+def decision(
+    key: str, number: int = ApiPath(ge=1, le=999999999), commit: str | None = None
+):
+    store = registry()
+    repo, head = store.resolve(key)
+    selected = revision(repo, head, commit)
+    result = trace(repo, selected, number, historical=selected != head)
+    if "decision" in result:
+        result["experiments"] = [
+            entry
+            for entry in store.decision_reports(key, result["decision"]["commit"])
+            if selected == head
+            or not git(
+                repo,
+                "merge-base",
+                "--is-ancestor",
+                entry["baseline"],
+                selected,
+                check=False,
+            ).returncode
+        ]
+    return result
 
 
 @app.post("/api/repositories/{key}/experiments")
