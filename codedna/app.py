@@ -1,4 +1,5 @@
 import os
+import re
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -82,6 +83,10 @@ class Intervention(BaseModel):
     omit_merge: bool = False
     resolutions: dict[str, dict[str, str]] = Field(default_factory=dict)
     issue: int | None = Field(default=None, ge=1, le=999999999)
+
+
+class ConflictResolution(BaseModel):
+    files: dict[str, str]
 
 
 @app.get("/api/repositories")
@@ -186,6 +191,10 @@ def decision(
 
 @app.post("/api/repositories/{key}/experiments")
 def run(key: str, body: Intervention):
+    return run_experiment(key, body)
+
+
+def run_experiment(key: str, body: Intervention, retry_of: str | None = None):
     store = registry()
     repo, head = store.resolve(key)
     baseline = revision(repo, head, body.baseline)
@@ -270,8 +279,35 @@ def run(key: str, body: Intervention):
     if citation:
         result["citation"] = citation
         result["citation_revision"] = evidence_revision
-    saved = store.save_report(key, mode, result)
+    if retry_of:
+        result["retry_of"] = retry_of
+    saved_result = result
+    if result["status"] == "Conflict":
+        settings = body.model_dump() | {"baseline": baseline, "suite_commit": suite}
+        saved_result = {**result, "_retry": settings}
+    saved = store.save_report(key, mode, saved_result)
     return {**result, "report_id": saved["id"]}
+
+
+@app.post("/api/repositories/{key}/experiments/{report_id}/resolve")
+def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
+    report = registry().report(key, report_id, include_retry=True)
+    settings = report.get("_retry")
+    if settings is None or report["status"] != "Conflict":
+        raise ValueError("This report has no guided conflict retry")
+    if set(body.files) != set(report["paths"]) or not all(
+        "draft" in item for item in report["conflict_files"]
+    ):
+        raise ValueError("Provide a replacement for each editable conflict file")
+    if any(
+        re.search(r"(?m)^(?:<{7,}|\|{7,}|>{7,})(?:[ \t]|\r?$)", text)
+        for text in body.files.values()
+    ):
+        raise ValueError("Remove Git conflict markers before retrying")
+    settings["resolutions"][report["failed"]] = body.files
+    return run_experiment(
+        key, Intervention.model_validate(settings), retry_of=report_id
+    )
 
 
 @app.get("/api/repositories/{key}/experiments")

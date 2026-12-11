@@ -3,7 +3,7 @@ from test_store import history  # noqa: F401
 
 from codedna import decisions
 from codedna.app import app
-from codedna.store import Store
+from codedna.store import Store, git
 
 
 def test_workflow(history, tmp_path, monkeypatch):  # noqa: F811
@@ -65,6 +65,48 @@ def test_workflow(history, tmp_path, monkeypatch):  # noqa: F811
     assert saved["intervention"] == "revert_decision"
     assert saved["decision"]["commit"] == ids[1]
     assert saved["changed"] == ["price.py"]
+
+
+def test_guided_conflict_retry(history, tmp_path, monkeypatch):  # noqa: F811
+    source, ids = history
+    (source / "price.py").write_text("def total(n):\n    return n * 2\n")
+    git(source, "add", "price.py")
+    git(source, "commit", "-m", "Scale price")
+    monkeypatch.setenv("CODEDNA_STATE", str(tmp_path / "registry"))
+    monkeypatch.delenv("CODEDNA_ENABLE_TESTS", raising=False)
+    client = TestClient(app)
+    key = client.post("/api/repositories", json={"source": str(source)}).json()["id"]
+    route = f"/api/repositories/{key}/experiments"
+    attempt = client.post(
+        route, json={"omit": ids[1], "runner": "pytest", "suite_commit": ids[-1]}
+    ).json()
+    saved_url = f"{route}/{attempt['report_id']}"
+    saved = client.get(saved_url).json()
+    assert saved["status"] == "Conflict"
+    assert saved["can_retry"] is True
+    assert "_retry" not in saved
+    (file,) = saved["conflict_files"]
+    assert file["path"] == "price.py"
+    assert "<<<<<<<" in file["draft"]
+    for files in ({"other.py": ""}, {"price.py": file["draft"]}):
+        assert (
+            client.post(saved_url + "/resolve", json={"files": files}).status_code
+            == 400
+        )
+    result = client.post(
+        saved_url + "/resolve",
+        json={"files": {"price.py": "def total(n):\n    return n * 3\n"}},
+    ).json()
+    assert result["status"] == "Reconstructed"
+    assert result["retry_of"] == attempt["report_id"]
+    assert result["tests"]["status"] == "Unavailable"
+    assert client.get(saved_url).json()["status"] == "Conflict"
+    assert (
+        client.post(
+            f"{route}/{result['report_id']}/resolve", json={"files": {}}
+        ).status_code
+        == 400
+    )
 
 
 def test_decision_trace(history, tmp_path, monkeypatch):  # noqa: F811

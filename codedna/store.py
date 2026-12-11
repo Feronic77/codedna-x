@@ -185,7 +185,7 @@ class Store:
                 )
             ]
 
-    def report(self, key, report_id):
+    def report(self, key, report_id, *, include_retry=False):
         with self.db() as db:
             row = db.execute(
                 "SELECT body FROM experiment_reports WHERE repository_id=? AND id=?",
@@ -193,7 +193,14 @@ class Store:
             ).fetchone()
         if not row:
             raise ValueError("Unknown experiment report")
-        return json.loads(row[0])
+        report = json.loads(row[0])
+        if not include_retry:
+            retry = report.pop("_retry", None)
+            if retry is not None:
+                report["can_retry"] = bool(report["paths"]) and all(
+                    "draft" in item for item in report["conflict_files"]
+                )
+        return report
 
     def decision_reports(self, key, sha):
         with self.db() as db:

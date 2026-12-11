@@ -388,6 +388,71 @@ async function loadReports(selected=''){
         .map(row=>new Option(new Date(row.created_at).toLocaleString()+' · '+row.mode+' · '+row.id.slice(0,8),row.id)));
     if([...claimReport.options].some(option=>option.value===previous))claimReport.value=previous;
 }
+function renderConflict(report, panel){
+    const heading=document.createElement('h4');
+    heading.textContent='Resolve replay conflict';
+    const context=document.createElement('p');
+    context.textContent='Replay stopped at '+report.failed.slice(0,12)+' · '+report.paths.join(', ');
+    panel.append(heading,context);
+    if(!report.can_retry){
+        const help=document.createElement('p');
+        help.textContent='A guided text draft is unavailable for this attempt. Use Conflict resolutions under Merge and conflict options.';
+        panel.append(help);
+        return;
+    }
+    const help=document.createElement('p');
+    help.textContent='Edit each merged draft. The upper block shows the replay so far, and the lower block shows the incoming change. Keep the lines you want, remove the Git marker lines, then retry with the saved settings.';
+    const form=document.createElement('form');
+    form.className='conflict-editor';
+    const editors=report.conflict_files.map(file=>{
+        const label=document.createElement('label');
+        label.textContent=file.path;
+        const input=document.createElement('textarea');
+        input.rows=14;
+        input.wrap='off';
+        input.spellcheck=false;
+        input.value=file.draft;
+        label.append(input);
+        const jump=document.createElement('button');
+        jump.type='button';
+        jump.textContent='Jump to next conflict in '+file.path;
+        jump.onclick=()=>{
+            const match=/^<{7,}(?:[ \t]|$)/gm;
+            match.lastIndex=input.selectionEnd;
+            const next=match.exec(input.value) || /^<{7,}(?:[ \t]|$)/m.exec(input.value);
+            if(!next)return;
+            input.focus();
+            input.setSelectionRange(next.index,next.index+next[0].length);
+            const line=input.value.slice(0,next.index).split('\n').length;
+            input.scrollTop=Math.max(0,line-3)*parseFloat(getComputedStyle(input).lineHeight);
+        };
+        form.append(label,jump);
+        return [file,input];
+    });
+    const retry=document.createElement('button');
+    retry.textContent='Apply resolutions and retry';
+    const error=document.createElement('div');
+    error.setAttribute('role','alert');
+    form.append(retry,error);
+    form.onsubmit=event=>{
+        event.preventDefault();
+        error.textContent='';
+        busy(async()=>{
+            const files=Object.fromEntries(editors.map(([file,input])=>[
+                file.path,file.draft.includes('\r\n')?input.value.replaceAll('\n','\r\n'):input.value
+            ]));
+            try{
+                const result=await api(route()+'/experiments/'+report.id+'/resolve',{files});
+                await loadReports(result.report_id);
+                renderReport(await api(route()+'/experiments/'+result.report_id));
+            }catch(failure){
+                error.textContent=failure.message;
+                throw failure;
+            }
+        });
+    };
+    panel.append(help,form);
+}
 function renderReport(report){
     const panel=el('report');
     panel.replaceChildren();
@@ -457,11 +522,7 @@ function renderReport(report){
         state.textContent='Tests: '+tests.status+(tests.reason?' · '+tests.reason:'');
         panel.append(state);
     }
-    if(report.paths?.length){
-        const conflict=document.createElement('p');
-        conflict.textContent='Conflicts: '+report.paths.join(', ');
-        panel.append(conflict);
-    }
+    if(report.status==='Conflict' && report.paths?.length)renderConflict(report,panel);
     const download=document.createElement('a');
     download.href=route()+'/experiments/'+report.id;
     download.download='codedna-experiment-'+report.id+'.json';

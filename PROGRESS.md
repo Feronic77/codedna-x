@@ -290,3 +290,18 @@ All six failures were in the [upstream progress-bar regression test](https://git
 The regression test checked that the downstream merge contributes its change once, a side-branch target is rejected in first-parent mode, and the managed repository files remain unchanged. All six replay tests passed. The Docker-enabled project suite passed 32 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff, JavaScript syntax, and git diff --check passed.
 
 In Edge, the function-first answer linked to the new omission report. The report displayed first-parent replay and the paired result table. Its JSON download matched the stored replay and test data, and the saved report reopened after reloading the dashboard.
+
+## Guided conflict resolution · Click · 2026-12-11
+
+The dashboard now opens a saved replay conflict as an editable merged draft for each supported text file. It identifies the failed commit, provides a jump to the next conflict marker, and rejects submissions that still contain Git conflict boundaries. Retrying reuses the pinned experiment settings and saves a new report linked to the failed attempt. The manual JSON input remains available for conflicts without a safe guided draft. Drafts are bounded to 128 KiB total, which accommodates Click's roughly 68 KiB changelog.
+
+Verified in Edge on the [Click PR #3769 omission](https://github.com/pallets/click/pull/3769) at [downstream merge fc5c7f45da0a4443f60ba2d322fe4bf829977739](https://github.com/pallets/click/commit/fc5c7f45da0a4443f60ba2d322fe4bf829977739). Reopened conflict report `e0198a44aaa24db28f8f9225884bdbb5` after refreshing, jumped to the markers in `CHANGES.md`, and verified an untouched draft was rejected. Submitted an edited file that kept the pager note and removed the four lines from the omitted merge. The reconstructed tree was `55dc5a5799afe6c3084ba4a71b418c2f8e57dad1`, and the byte-level fingerprint of the imported repository was unchanged.
+
+The guided retry reran both isolated Docker containers with the same [upstream suite pinned at merge 150d1071](https://github.com/pallets/click/tree/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests) and Click image `sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0df6bb043e4764b065a8f37`.
+
+| Snapshot | Passed | Failed | Errors | Skipped | Exit | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 1,969 | 0 | 0 | 25 | 0 | 7.813 s |
+| Guided replay without PR #3769 | 1,963 | 6 | 0 | 25 | 1 | 6.922 s |
+
+All six failures were in Click's [upstream progress-bar regression test](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests/test_termui.py#L111). Dashboard report `1e6eb4674c924073961c58e97698f2f0` links back to the conflict attempt. Verified the dashboard table and downloaded matching JSON to `.codedna/click-guided-report.json`. The Docker-enabled project suite passed 33 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff, JavaScript syntax and diff checks passed.

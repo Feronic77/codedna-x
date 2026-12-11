@@ -11,3 +11,4 @@ article>[hidden]{display:none}
 #risk-results details{margin:8px 0;border:1px solid #344555;padding:8px 12px;border-radius:7px}#risk-results summary{cursor:pointer}
 #verify-claim{margin-top:12px}#verify-claim fieldset{flex:1;min-width:260px;border:1px solid #45596d;border-radius:7px}#claim-result h3{color:#8de3cb}
 #evidence>details{margin:12px 0;padding:10px;border:1px solid #45596d;border-radius:7px}#evidence>details summary{cursor:pointer}
+.conflict-editor{display:grid;align-items:stretch}.conflict-editor textarea{font-family:ui-monospace,Consolas,monospace;line-height:1.5}.conflict-editor button{justify-self:start}

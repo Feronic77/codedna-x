@@ -39,6 +39,12 @@ Each completed replay attempt saves a versioned JSON report in SQLite, scoped to
 
 The pytest runner uses the baseline tests/ tree on both snapshots and requires matching top-level pytest configuration. It runs only when sandbox tests are enabled and uses one prebuilt local Linux image configured via CODEDNA_PYTEST_IMAGE. Include pytest and project test dependencies in that image. Runs use separate offline containers, a fixed pytest command and a 45-second timeout per snapshot. Each report retains up to 200 non-passing case details per snapshot alongside full outcome counts.
 
+### Guided replay conflict resolution
+
+A saved conflict report lists the failed commit and paths. The dashboard opens an editable merged draft when all conflicting files are regular UTF-8 text with supported line endings, pass best-effort secret masking checks, and fit within the combined 128 KiB draft budget. Review the annotated Git blocks, replace them with the intended content, and submit the report-scoped retry. The existing advanced JSON input remains available for other conflicts.
+
+POST /api/repositories/{id}/experiments/{report_id}/resolve takes a files object keyed by the exact conflicting paths. The server rejects retained Git conflict boundaries and reuses the saved baseline, intervention, suite, runner and earlier replacements. It starts a fresh isolated replay and saves a new report with a retry_of link to the conflict attempt. Pending settings and earlier replacements stay in the local registry and are excluded from report API responses and downloads.
+
 ### Apply a fix earlier
 
 Set apply_after to the SHA immediately before the desired insertion. The existing omit field identifies the selected fix in this intervention. The baseline is the revision at which to compare behavior and may precede the fix's original position. The anchor, fix, and baseline must lie on the same first-parent history. The engine applies the fix's first-parent delta to the anchor, then replays the original first-parent sequence through the baseline, skipping the fix's original occurrence if that sequence reaches it. Merge deltas require explicit opt-in and replay conflicts retain their normal reporting and resolution behavior. The resulting history is synthetic in the isolated object store.

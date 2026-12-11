@@ -5,6 +5,36 @@ from tempfile import TemporaryDirectory
 from .analysis import redact, revision, snapshot
 from .store import git, out
 
+CONFLICT_PREVIEW_LIMIT = 128 * 1024
+
+
+def conflict_files(lab, tree, paths):
+    remaining = CONFLICT_PREVIEW_LIMIT
+    files = []
+    for path in paths:
+        item = {"path": path}
+        files.append(item)
+        entry = out(lab, "--literal-pathspecs", "ls-tree", tree, "--", path).split()
+        if not entry or entry[0] not in ("100644", "100755"):
+            continue
+        blob = entry[2]
+        size = int(out(lab, "cat-file", "-s", blob))
+        if size > remaining:
+            continue
+        raw = git(lab, "cat-file", "blob", blob).stdout
+        try:
+            draft = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        logical = draft.replace("\r\n", "\n")
+        mixed_endings = "\r" in logical or (
+            "\r\n" in draft and draft.count("\n") != draft.count("\r\n")
+        )
+        if "\0" not in draft and not mixed_endings and redact(draft) == draft:
+            item["draft"] = draft
+            remaining -= size
+    return files
+
 
 @contextmanager
 def isolated_repo(repo):
@@ -142,7 +172,13 @@ def experiment(
                 paths = paths[: paths.index("")] if "" in paths else paths
                 replacements = (resolutions or {}).get(original, {})
                 if not paths or set(paths) != replacements.keys():
-                    return dict(report, status="Conflict", failed=original, paths=paths)
+                    return dict(
+                        report,
+                        status="Conflict",
+                        failed=original,
+                        paths=paths,
+                        conflict_files=conflict_files(lab, tree, paths),
+                    )
                 git(lab, "read-tree", tree)
                 for path in paths:
                     listing = out(
