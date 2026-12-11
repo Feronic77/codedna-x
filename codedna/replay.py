@@ -5,25 +5,65 @@ from .analysis import revision, snapshot
 from .store import git, out
 
 
-def experiment(repo, head, omit, runner=None, *, omit_merge=False, resolutions=None):
-    revision(repo, head, omit)
+def experiment(
+    repo,
+    head,
+    omit,
+    runner=None,
+    *,
+    omit_merge=False,
+    resolutions=None,
+    apply_after=None,
+):
+    if apply_after is None:
+        revision(repo, head, omit)
+    else:
+        revision(repo, head, apply_after)
+        revision(repo, omit, apply_after)
     parents = out(repo, "show", "-s", "--format=%P", omit).split()
-    later = out(
-        repo, "rev-list", "--reverse", "--parents", f"{omit}..{head}"
-    ).splitlines()
     report = {
         "baseline": head,
-        "omitted": omit,
         "replay": [],
         "tests": {"status": "Not run"},
     }
-    if len(parents) == 2 and omit_merge:
+    if apply_after is None:
+        report["omitted"] = omit
+    else:
+        report.update(intervention="apply_earlier", fix=omit, apply_after=apply_after)
+    if apply_after is not None:
+        baseline_chain = out(repo, "rev-list", "--first-parent", head).splitlines()
+        fix_chain = out(repo, "rev-list", "--first-parent", omit).splitlines()
+        if (
+            not parents
+            or len(parents) > (2 if omit_merge else 1)
+            or apply_after not in baseline_chain
+            or apply_after not in fix_chain[1:]
+            or (omit not in baseline_chain and head not in fix_chain)
+        ):
+            return dict(report, status="Unsupported history")
+        ordered = baseline_chain[: baseline_chain.index(apply_after)][::-1]
+        steps = [(omit, parents[0], "applied_earlier")]
+        for original in ordered:
+            if original == omit:
+                continue
+            original_parents = out(repo, "show", "-s", "--format=%P", original).split()
+            if not 1 <= len(original_parents) <= (2 if omit_merge else 1):
+                return dict(report, status="Unsupported history")
+            steps.append((original, original_parents[0], "replayed"))
+        base = apply_after
+    else:
+        later = out(
+            repo, "rev-list", "--reverse", "--parents", f"{omit}..{head}"
+        ).splitlines()
+        if any(len(row.split()) != 2 for row in later):
+            return dict(report, status="Unsupported history")
+        steps = [(*row.split(), "replayed") for row in later]
+        base = parents[0] if parents else None
+    if apply_after is None and len(parents) == 2 and omit_merge:
         if omit not in out(repo, "rev-list", "--first-parent", head).splitlines():
             return dict(report, status="Unsupported history")
         report["omission_base"] = parents[0]
-    elif len(parents) != 1:
-        return dict(report, status="Unsupported history")
-    if any(len(row.split()) != 2 for row in later):
+    elif apply_after is None and len(parents) != 1:
         return dict(report, status="Unsupported history")
     with TemporaryDirectory() as tmp:
         lab = Path(tmp)
@@ -33,9 +73,8 @@ def experiment(repo, head, omit, runner=None, *, omit_merge=False, resolutions=N
             encoding="utf-8",
             newline="\n",
         )
-        current = parents[0]
-        for row in later:
-            original, parent = row.split()
+        current = base
+        for original, parent, action in steps:
             result = git(
                 lab,
                 "merge-tree",
@@ -83,6 +122,8 @@ def experiment(repo, head, omit, runner=None, *, omit_merge=False, resolutions=N
                 lab, "commit-tree", tree, "-p", current, "-m", "Replay " + original
             )
             entry = {"original": original, "alternative": current}
+            if apply_after is not None:
+                entry["action"] = action
             if resolved:
                 entry["resolutions"] = resolved
             report["replay"].append(entry)

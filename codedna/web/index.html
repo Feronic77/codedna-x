@@ -6,14 +6,17 @@
 <article><h2>Repository assistant</h2><form id="ask"><input id="query" required aria-label="Question" placeholder="Which modules import pricing?"><button>Find evidence</button></form><div id="evidence"></div></article>
 <article>
 <h2>Counterfactual laboratory</h2>
-<p>Omit the revision selected above and replay up to the baseline.</p>
+<p>Use the revision selected above as the commit to omit or apply earlier.</p>
+<label>Intervention <select id="intervention"><option value="omit">Omit commit</option><option value="earlier">Apply fix earlier</option></select></label>
+<label id="apply-after-field" hidden>Apply after commit SHA <input id="apply-after" placeholder="Full SHA of a commit before the fix"></label>
 <label>Baseline revision <select id="baseline"></select></label>
 <label>Test runner <select id="runner"><option value="">Replay only</option><option value="unittest">unittest</option><option value="pytest">pytest</option></select></label>
 <details>
 <summary>Merge and conflict options</summary>
-<label>Omitted commit SHA <input id="experiment-omit-sha" placeholder="Optional full SHA outside the timeline"></label>
+<label>Selected commit SHA <input id="experiment-omit-sha" placeholder="Optional full SHA outside the timeline"></label>
 <label>Baseline commit SHA <input id="experiment-baseline-sha" placeholder="Optional full SHA outside the timeline"></label>
-<label><input type="checkbox" id="omit-merge"> Omit a merge relative to its first parent</label>
+<label>Pytest suite revision SHA <input id="suite-commit" placeholder="Optional full SHA, defaults to baseline"></label>
+<label><input type="checkbox" id="omit-merge"> Use first-parent changes for merges</label>
 <label>Closing GitHub issue number <input id="experiment-issue" type="number" min="1" placeholder="Optional"></label>
 <label>Conflict resolutions <textarea id="resolutions" rows="4" placeholder='{"replayed commit SHA": {"file path": "replacement text"}}'></textarea></label>
 </details>

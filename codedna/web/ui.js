@@ -9,7 +9,7 @@ async function historyView(){
         el(id).replaceChildren(...rows.map(x=>new Option(x.commit.slice(0,9)+' · '+x.message,x.commit)));
     }
     el('report').replaceChildren();
-    for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha'])el(id).value='';
+    for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha','apply-after','suite-commit'])el(id).value='';
     el('omit-merge').checked=false;
     await graph();
     await loadReports();
@@ -78,7 +78,9 @@ function renderReport(report){
     const heading=document.createElement('h3');
     heading.textContent=report.status+' · '+report.mode;
     const provenance=document.createElement('p');
-    provenance.textContent='Baseline '+report.baseline.slice(0,12)+' · Omitted '+report.omitted.slice(0,12);
+    provenance.textContent='Baseline '+report.baseline.slice(0,12)+(report.intervention==='apply_earlier'
+        ?' · Fix '+report.fix.slice(0,12)+' applied after '+report.apply_after.slice(0,12)
+        :' · Omitted '+report.omitted.slice(0,12));
     panel.append(heading,provenance);
     if(report.citation){
         const evidence=document.createElement('p');
@@ -144,11 +146,19 @@ el('run').onclick=()=>{
         const query={omit:el('experiment-omit-sha').value.trim()||el('rev').value,
             baseline:el('experiment-baseline-sha').value.trim()||el('baseline').value,
             runner:el('runner').value||null,omit_merge:el('omit-merge').checked};
+        if(el('intervention').value==='earlier'){
+            query.apply_after=el('apply-after').value.trim();
+            if(!query.apply_after)throw Error('Enter the commit SHA to apply the fix after.');
+        }
+        if(el('suite-commit').value.trim())query.suite_commit=el('suite-commit').value.trim();
         if(el('experiment-issue').value)query.issue=Number(el('experiment-issue').value);
         if(el('resolutions').value.trim())query.resolutions=JSON.parse(el('resolutions').value);
         const result=await api(route()+'/experiments',query);
         await loadReports(result.report_id);
         renderReport(await api(route()+'/experiments/'+result.report_id));
     });
+};
+el('intervention').onchange=()=>{
+    el('apply-after-field').hidden=el('intervention').value!=='earlier';
 };
 busy(repos);

@@ -61,3 +61,14 @@ uv run python -m evaluation.itsdangerous_pytest --ignore-utcfromtimestamp-warnin
 ### Saved dashboard experiment
 
 The dashboard rerun used the same upstream warning policy and stored report d3951e52014b4874945c4b27e2449b03. The original passed all 415 tests in 2.328 s, exit 0. The resolved replay passed 317 and failed 98 in 3.204 s, exit 1. Both collected the same 415 cases with zero errors or skips. The saved JSON records the suite tree, image, alternative tree, closure citation and case details. In the locally running dashboard, choose itsdangerous and reopen the report under Saved experiments. The report can also be downloaded as JSON.
+
+### Earlier-fix experiment
+
+The second intervention applied [PR #151's merge delta](https://github.com/pallets/itsdangerous/commit/1a9b8d1f9968eb248bda69f39d373a6330b692ba) immediately after [its first parent](https://github.com/pallets/itsdangerous/commit/3703fbdedd13b2630dd9be75a3638408c193765d) and evaluated it at that earlier baseline. The report d3951e52014b4874945c4b27e2449b03 above is the omission comparison. Earlier-fix report 65705ec36fe64521be842f5dea5de1dd is a separate intervention. It pins the same 414 upstream cases from the fix revision on both sides (test tree 4c1bedeac2935676ee311c23dbf553a5750c9689). GitHub closure evidence comes from imported head 672971d66a2ef9f85151e53283113f33d642dabd. The earlier baseline predates the actual closure.
+
+| Earlier baseline | Passed | Failed | Exit | Wall time |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 317 | 97 | 1 | 3.078 s |
+| Fix applied early | 414 | 0 | 0 | 2.219 s |
+
+Both ran with zero skips and zero errors in the same isolated pytest image documented above. All 97 primary failures reported the Python 3.12 utcfromtimestamp deprecation warning. In a diagnostic pair suppressing just that warning, the original still failed 14 datetime assertions while the early fix passed all 414. The reconstructed tree 288fceb1735cf3154d363263954e08bfc87e220a matched the actual fix tree. At this comparison boundary there were no intervening descendants to replay. A separate reconstruction through [the next downstream revision](https://github.com/pallets/itsdangerous/commit/c30678d19e37011890e2374cca04f7789e101793) skipped the fix at its original position, replayed that following commit, and reproduced the actual downstream tree 6b06abf80ebba42818eeeaaca9d9d59ecdf602f9. The paired results above measure the earlier boundary.

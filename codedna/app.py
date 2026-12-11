@@ -1,4 +1,5 @@
 import os
+from functools import partial
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -59,6 +60,8 @@ class Intervention(BaseModel):
     omit: str = Field(pattern="^[0-9a-f]{40}$")
     tests: bool = False
     baseline: str | None = None
+    apply_after: str | None = None
+    suite_commit: str | None = None
     runner: Literal["pytest", "unittest"] | None = None
     omit_merge: bool = False
     resolutions: dict[str, dict[str, str]] = Field(default_factory=dict)
@@ -101,6 +104,11 @@ def run(key: str, body: Intervention):
     store = registry()
     repo, head = store.resolve(key)
     baseline = revision(repo, head, body.baseline)
+    if body.apply_after is not None:
+        revision(repo, head, body.omit)
+    if body.suite_commit and body.runner != "pytest":
+        raise ValueError("A separate suite revision requires the pytest runner")
+    suite = revision(repo, head, body.suite_commit) if body.suite_commit else None
     mode = body.runner or ("unittest" if body.tests else "replay")
     replacements = {
         commit: {path: text.encode() for path, text in paths.items()}
@@ -117,11 +125,12 @@ def run(key: str, body: Intervention):
         raise ValueError("Resolution content exceeds 1 MiB")
     citation = None
     if body.issue:
+        evidence_revision = head if body.apply_after is not None else baseline
         result = lookup(
             repo,
-            baseline,
+            evidence_revision,
             f"Which PR closed issue #{body.issue}?",
-            historical=baseline != head,
+            historical=evidence_revision != head,
         )
         hits = result["evidence"] if result else []
         if (
@@ -129,19 +138,23 @@ def run(key: str, body: Intervention):
             or hits[0]["closing_pull_request"]["merge_commit"]["sha"] != body.omit
         ):
             raise ValueError(
-                "The issue does not verify the selected omission at this baseline"
+                "The issue does not verify the selected commit at the evidence revision"
             )
         citation = hits[0]
     result = experiment(
         repo,
         baseline,
         body.omit,
-        {"pytest": run_upstream, "unittest": paired}.get(mode),
+        {"pytest": partial(run_upstream, suite_commit=suite), "unittest": paired}.get(
+            mode
+        ),
         omit_merge=body.omit_merge,
         resolutions=replacements,
+        apply_after=body.apply_after,
     )
     if citation:
         result["citation"] = citation
+        result["citation_revision"] = evidence_revision
     saved = store.save_report(key, mode, result)
     return {**result, "report_id": saved["id"]}
 

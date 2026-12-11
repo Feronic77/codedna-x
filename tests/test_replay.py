@@ -30,6 +30,29 @@ def test_omit(history, tmp_path):  # noqa: F811
     assert fingerprint(source) == before
 
 
+def test_apply_fix_earlier(history, tmp_path):  # noqa: F811
+    source, (anchor, fix, successor) = history
+    before = fingerprint(source)
+    store = Store(tmp_path / "state")
+    repo, head = store.resolve(store.ingest(str(source))["id"])
+
+    early = experiment(repo, anchor, fix, apply_after=anchor)
+    assert early["intervention"] == "apply_earlier"
+    assert early["changed"] == ["price.py"]
+    assert early["alternative_tree"] == out(repo, "rev-parse", f"{fix}^{{tree}}")
+
+    later = experiment(repo, head, fix, apply_after=anchor)
+    assert later["changed"] == []
+    assert [(step["action"], step["original"]) for step in later["replay"]] == [
+        ("applied_earlier", fix),
+        ("replayed", successor),
+    ]
+    assert (
+        experiment(repo, head, fix, apply_after=fix)["status"] == "Unsupported history"
+    )
+    assert fingerprint(source) == before
+
+
 def test_conflict(history, tmp_path):  # noqa: F811
     source, ids = history
     (source / "price.py").write_text("def total(n):\n    return n * 2\n")

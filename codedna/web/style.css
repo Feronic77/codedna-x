@@ -5,3 +5,4 @@ textarea{display:block;width:100%;padding:10px;font:inherit;color:inherit;backgr
 #report{overflow-x:auto}#report table{width:100%;border-collapse:collapse;margin:14px 0}
 #report th,#report td{padding:8px 12px;text-align:left;border-bottom:1px solid #45596d;white-space:nowrap}
 #report summary,article>details>summary{cursor:pointer;color:#8de3cb}
+article>[hidden]{display:none}

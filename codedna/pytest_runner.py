@@ -45,7 +45,7 @@ sys.exit(code)
 """
 
 
-def run_upstream(repo, baseline, alternative, *, diagnostic=False):
+def run_upstream(repo, baseline, alternative, *, diagnostic=False, suite_commit=None):
     if os.getenv("CODEDNA_ENABLE_TESTS") != "1":
         return {
             "status": "Unavailable",
@@ -62,12 +62,14 @@ def run_upstream(repo, baseline, alternative, *, diagnostic=False):
             "reason": "The snapshots have different pytest configuration.",
         }
     if (
-        git(repo, "cat-file", "-t", f"{baseline}:tests", check=False).stdout.strip()
+        git(
+            repo, "cat-file", "-t", f"{suite_commit or baseline}:tests", check=False
+        ).stdout.strip()
         != b"tree"
     ):
         return {
             "status": "Unavailable",
-            "reason": "The baseline has no tests/ directory.",
+            "reason": "The selected suite has no tests/ directory.",
         }
     image = os.getenv("CODEDNA_PYTEST_IMAGE", "codedna-itsdangerous-pytest:local")
     try:
@@ -89,11 +91,12 @@ def run_upstream(repo, baseline, alternative, *, diagnostic=False):
             "reason": "The pytest runner requires a local Linux image.",
         }
     digest = inspected[1]
+    suite = suite_commit or baseline
     report = {
         "status": "Completed",
         "image": digest,
-        "suite_commit": baseline,
-        "suite_tree": out(repo, "rev-parse", f"{baseline}:tests"),
+        "suite_commit": suite,
+        "suite_tree": out(repo, "rev-parse", f"{suite}:tests"),
     }
     extra_options = (
         ["-W", "ignore:datetime.datetime.utcfromtimestamp():DeprecationWarning"]
@@ -103,7 +106,7 @@ def run_upstream(repo, baseline, alternative, *, diagnostic=False):
     report["extra_pytest_options"] = extra_options
     boot = f"extra_options = {extra_options!r}\n" + BOOT
     for label, state in (("baseline", baseline), ("alternative", alternative)):
-        data = package(repo, baseline, state)
+        data = package(repo, suite, state)
         name = "codedna-pytest-" + uuid.uuid4().hex
         start = time.monotonic()
         with tempfile.TemporaryFile() as output:
