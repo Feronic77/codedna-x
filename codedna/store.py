@@ -1,5 +1,6 @@
 """Pin committed Git objects in application-owned storage."""
 
+import json
 import os
 import re
 import shutil
@@ -8,6 +9,7 @@ import stat
 import subprocess
 import tempfile
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -89,6 +91,10 @@ class Store:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS repositories(id TEXT PRIMARY KEY,name TEXT,head TEXT)"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS experiment_reports("
+                "id TEXT PRIMARY KEY, repository_id TEXT NOT NULL, created_at TEXT NOT NULL, body TEXT NOT NULL)"
+            )
 
     def db(self):
         return sqlite3.connect(self.root / "registry.sqlite")
@@ -145,3 +151,46 @@ class Store:
         if not row:
             raise ValueError("Unknown repository")
         return self.root / key, row[0]
+
+    def save_report(self, key, mode, result):
+        report = {
+            "schema_version": 1,
+            "id": uuid.uuid4().hex,
+            "repository_id": key,
+            "created_at": datetime.now(UTC).isoformat(),
+            "mode": mode,
+            **{
+                field: value
+                for field, value in result.items()
+                if field not in {"original_graph", "alternative_graph"}
+            },
+        }
+        with self.db() as db:
+            db.execute(
+                "INSERT INTO experiment_reports VALUES(?,?,?,?)",
+                (report["id"], key, report["created_at"], json.dumps(report)),
+            )
+        return report
+
+    def report_list(self, key):
+        self.resolve(key)
+        with self.db() as db:
+            return [
+                {"id": report, "created_at": created, "mode": mode, "status": status}
+                for report, created, mode, status in db.execute(
+                    "SELECT id, created_at, json_extract(body, '$.mode'),"
+                    " json_extract(body, '$.status') FROM experiment_reports"
+                    " WHERE repository_id=? ORDER BY rowid DESC LIMIT 100",
+                    (key,),
+                )
+            ]
+
+    def report(self, key, report_id):
+        with self.db() as db:
+            row = db.execute(
+                "SELECT body FROM experiment_reports WHERE repository_id=? AND id=?",
+                (key, report_id),
+            ).fetchone()
+        if not row:
+            raise ValueError("Unknown experiment report")
+        return json.loads(row[0])

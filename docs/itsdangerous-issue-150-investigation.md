@@ -57,3 +57,7 @@ Get-Content evaluation/itsdangerous-pytest.Dockerfile -Raw | docker build -t cod
 uv run python -m evaluation.itsdangerous_pytest
 uv run python -m evaluation.itsdangerous_pytest --ignore-utcfromtimestamp-warning
 ```
+
+### Saved dashboard experiment
+
+The dashboard rerun used the same upstream warning policy and stored report d3951e52014b4874945c4b27e2449b03. The original passed all 415 tests in 2.328 s, exit 0. The resolved replay passed 317 and failed 98 in 3.204 s, exit 1. Both collected the same 415 cases with zero errors or skips. The saved JSON records the suite tree, image, alternative tree, closure citation and case details. In the locally running dashboard, choose itsdangerous and reopen the report under Saved experiments. The report can also be downloaded as JSON.

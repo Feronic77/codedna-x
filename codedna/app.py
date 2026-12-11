@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -10,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .analysis import revision, snapshot, timeline
 from .github_evidence import lookup
+from .pytest_runner import run_upstream
 from .replay import experiment
 from .retrieve import ask
 from .sandbox import paired
@@ -56,6 +58,11 @@ class Question(BaseModel):
 class Intervention(BaseModel):
     omit: str = Field(pattern="^[0-9a-f]{40}$")
     tests: bool = False
+    baseline: str | None = None
+    runner: Literal["pytest", "unittest"] | None = None
+    omit_merge: bool = False
+    resolutions: dict[str, dict[str, str]] = Field(default_factory=dict)
+    issue: int | None = Field(default=None, ge=1, le=999999999)
 
 
 @app.get("/api/repositories")
@@ -91,9 +98,62 @@ def question(key: str, body: Question):
 
 @app.post("/api/repositories/{key}/experiments")
 def run(key: str, body: Intervention):
-    return experiment(
-        *registry().resolve(key), body.omit, paired if body.tests else None
+    store = registry()
+    repo, head = store.resolve(key)
+    baseline = revision(repo, head, body.baseline)
+    mode = body.runner or ("unittest" if body.tests else "replay")
+    replacements = {
+        commit: {path: text.encode() for path, text in paths.items()}
+        for commit, paths in body.resolutions.items()
+    }
+    if (
+        sum(
+            len(content)
+            for paths in replacements.values()
+            for content in paths.values()
+        )
+        > 1024**2
+    ):
+        raise ValueError("Resolution content exceeds 1 MiB")
+    citation = None
+    if body.issue:
+        result = lookup(
+            repo,
+            baseline,
+            f"Which PR closed issue #{body.issue}?",
+            historical=baseline != head,
+        )
+        hits = result["evidence"] if result else []
+        if (
+            not hits
+            or hits[0]["closing_pull_request"]["merge_commit"]["sha"] != body.omit
+        ):
+            raise ValueError(
+                "The issue does not verify the selected omission at this baseline"
+            )
+        citation = hits[0]
+    result = experiment(
+        repo,
+        baseline,
+        body.omit,
+        {"pytest": run_upstream, "unittest": paired}.get(mode),
+        omit_merge=body.omit_merge,
+        resolutions=replacements,
     )
+    if citation:
+        result["citation"] = citation
+    saved = store.save_report(key, mode, result)
+    return {**result, "report_id": saved["id"]}
+
+
+@app.get("/api/repositories/{key}/experiments")
+def experiment_reports(key: str):
+    return registry().report_list(key)
+
+
+@app.get("/api/repositories/{key}/experiments/{report_id}")
+def experiment_report(key: str, report_id: str):
+    return registry().report(key, report_id)
 
 
 app.mount(

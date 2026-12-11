@@ -4,4 +4,20 @@
 <p id="status" role="status"></p><section><label>Repository<select id="repo"></select></label><label>Historical revision<select id="rev"></select></label></section>
 <article><h2>Dependency explorer</h2><p id="metrics"></p><div id="network"></div><pre id="detail"></pre></article>
 <article><h2>Repository assistant</h2><form id="ask"><input id="query" required aria-label="Question" placeholder="Which modules import pricing?"><button>Find evidence</button></form><div id="evidence"></div></article>
-<article><h2>Counterfactual laboratory</h2><p>Omit the selected revision and replay its descendants up to the imported head.</p><label><input type="checkbox" id="tests"> Request paired sandbox tests</label> <button id="run">Reconstruct history</button><pre id="report"></pre></article></main><script src="/ui.js"></script></html>
+<article>
+<h2>Counterfactual laboratory</h2>
+<p>Omit the revision selected above and replay up to the baseline.</p>
+<label>Baseline revision <select id="baseline"></select></label>
+<label>Test runner <select id="runner"><option value="">Replay only</option><option value="unittest">unittest</option><option value="pytest">pytest</option></select></label>
+<details>
+<summary>Merge and conflict options</summary>
+<label>Omitted commit SHA <input id="experiment-omit-sha" placeholder="Optional full SHA outside the timeline"></label>
+<label>Baseline commit SHA <input id="experiment-baseline-sha" placeholder="Optional full SHA outside the timeline"></label>
+<label><input type="checkbox" id="omit-merge"> Omit a merge relative to its first parent</label>
+<label>Closing GitHub issue number <input id="experiment-issue" type="number" min="1" placeholder="Optional"></label>
+<label>Conflict resolutions <textarea id="resolutions" rows="4" placeholder='{"replayed commit SHA": {"file path": "replacement text"}}'></textarea></label>
+</details>
+<button id="run">Run experiment</button>
+<label>Saved experiments <select id="saved-reports"><option value="">Select a report</option></select></label>
+<div id="report" aria-live="polite"></div>
+</article></main><script src="/ui.js"></script></html>

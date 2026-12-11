@@ -3,8 +3,18 @@ const api=async(url,body)=>{const r=await fetch(url,body?{method:'POST',headers:
 const route=()=>'/api/repositories/'+el('repo').value;
 async function busy(fn){document.querySelector('main').inert=true;el('status').textContent='Working…';try{await fn();el('status').textContent='Ready'}catch(e){el('status').textContent=e.message}finally{document.querySelector('main').inert=false}}
 async function repos(id){const rows=await api('/api/repositories');el('repo').replaceChildren(...rows.map(x=>new Option(x.name,x.id)));if(id)el('repo').value=id;if(rows.length)await historyView();else el('metrics').textContent='Import a repository to explore its history.'}
-async function historyView(){const rows=await api(route()+'/history');el('rev').replaceChildren(...rows.map(x=>new Option(x.commit.slice(0,9)+' · '+x.message,x.commit)));await graph()}
-async function graph(){for(const id of ['network','detail','report','evidence'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
+async function historyView(){
+    const rows=await api(route()+'/history');
+    for(const id of ['rev','baseline']){
+        el(id).replaceChildren(...rows.map(x=>new Option(x.commit.slice(0,9)+' · '+x.message,x.commit)));
+    }
+    el('report').replaceChildren();
+    for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha'])el(id).value='';
+    el('omit-merge').checked=false;
+    await graph();
+    await loadReports();
+}
+async function graph(){for(const id of ['network','detail','evidence'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
 el('importer').onsubmit=e=>{e.preventDefault();busy(async()=>repos((await api('/api/repositories',{source:el('source').value.trim()})).id))};
 el('repo').onchange=()=>busy(historyView);el('rev').onchange=()=>busy(graph);
 function citationLink(url,text){
@@ -54,4 +64,91 @@ el('ask').onsubmit=event=>{
         }
     });
 };
-el('run').onclick=()=>{if(el('repo').value)busy(async()=>{const r=await api(route()+'/experiments',{omit:el('rev').value,tests:el('tests').checked});el('report').textContent=JSON.stringify(r,null,2)})};busy(repos);
+async function loadReports(selected=''){
+    const rows=await api(route()+'/experiments');
+    const options=rows.map(row=>new Option(
+        new Date(row.created_at).toLocaleString()+' · '+row.mode+' · '+row.status,row.id
+    ));
+    el('saved-reports').replaceChildren(new Option('Select a report',''),...options);
+    el('saved-reports').value=selected;
+}
+function renderReport(report){
+    const panel=el('report');
+    panel.replaceChildren();
+    const heading=document.createElement('h3');
+    heading.textContent=report.status+' · '+report.mode;
+    const provenance=document.createElement('p');
+    provenance.textContent='Baseline '+report.baseline.slice(0,12)+' · Omitted '+report.omitted.slice(0,12);
+    panel.append(heading,provenance);
+    if(report.citation){
+        const evidence=document.createElement('p');
+        const {citation}=report;
+        const closure=citation.closing_pull_request;
+        evidence.append(citationLink(citation.url,'Issue #'+citation.number),' · ',
+            citationLink(closure.url,'PR #'+closure.number),' · ',
+            citationLink(closure.merge_commit.url,closure.merge_commit.sha.slice(0,12)));
+        panel.append(evidence);
+    }
+    const tests=report.tests;
+    if(tests.baseline?.counts || tests.alternative?.counts){
+        const table=document.createElement('table');
+        const header=table.createTHead().insertRow();
+        for(const label of ['Snapshot','Passed','Failed','Errors','Skipped','Exit','Wall time']){
+            const cell=document.createElement('th');
+            cell.scope='col';
+            cell.textContent=label;
+            header.append(cell);
+        }
+        const body=table.createTBody();
+        for(const [key,label] of [['baseline','Original'],['alternative','Replay']]){
+            const side=tests[key]||{};
+            const c=side.counts;
+            const row=body.insertRow();
+            const values=c?[label,+c.tests-c.failures-c.errors-c.skipped,c.failures,c.errors,
+                c.skipped,side.exit_code,side.wall_seconds+' s']:
+                [label,side.status||'Unavailable','—','—','—','—','—'];
+            for(const value of values)row.insertCell().textContent=value;
+        }
+        panel.append(table);
+    }else{
+        const state=document.createElement('p');
+        state.textContent='Tests: '+tests.status+(tests.reason?' · '+tests.reason:'');
+        panel.append(state);
+    }
+    if(report.paths?.length){
+        const conflict=document.createElement('p');
+        conflict.textContent='Conflicts: '+report.paths.join(', ');
+        panel.append(conflict);
+    }
+    const download=document.createElement('a');
+    download.href=route()+'/experiments/'+report.id;
+    download.download='codedna-experiment-'+report.id+'.json';
+    download.textContent='Download JSON report';
+    panel.append(download);
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');
+    summary.textContent='Structured report and test details';
+    const json=document.createElement('pre');
+    json.textContent=JSON.stringify(report,null,2);
+    details.append(summary,json);
+    panel.append(details);
+}
+el('saved-reports').onchange=()=>{
+    const id=el('saved-reports').value;
+    if(id)busy(async()=>renderReport(await api(route()+'/experiments/'+id)));
+    else el('report').replaceChildren();
+};
+el('run').onclick=()=>{
+    if(!el('repo').value)return;
+    busy(async()=>{
+        const query={omit:el('experiment-omit-sha').value.trim()||el('rev').value,
+            baseline:el('experiment-baseline-sha').value.trim()||el('baseline').value,
+            runner:el('runner').value||null,omit_merge:el('omit-merge').checked};
+        if(el('experiment-issue').value)query.issue=Number(el('experiment-issue').value);
+        if(el('resolutions').value.trim())query.resolutions=JSON.parse(el('resolutions').value);
+        const result=await api(route()+'/experiments',query);
+        await loadReports(result.report_id);
+        renderReport(await api(route()+'/experiments/'+result.report_id));
+    });
+};
+busy(repos);

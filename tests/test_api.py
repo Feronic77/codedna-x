@@ -21,6 +21,28 @@ def test_workflow(history, tmp_path, monkeypatch):  # noqa: F811
     assert c.get(route + "/history").json()[0]["commit"] == ids[-1]
     assert c.get(route + "/graph", params={"commit": ids[0]}).json()["edges"] == []
     assert c.post(route + "/ask", json={"query": "invoice"}).json()["evidence"]
-    assert c.post(route + "/experiments", json={"omit": ids[1]}).json()["changed"] == [
-        "price.py"
-    ]
+    experiment = c.post(route + "/experiments", json={"omit": ids[1]}).json()
+    assert experiment["changed"] == ["price.py"]
+    report_id = experiment["report_id"]
+    restored = TestClient(app)
+    assert restored.get(route + "/experiments").json()[0]["id"] == report_id
+    report = restored.get(f"{route}/experiments/{report_id}").json()
+    assert report["schema_version"] == 1
+    assert report["baseline"] == ids[-1]
+    assert report["alternative_tree"] == experiment["alternative_tree"]
+    assert "original_graph" not in report
+    other = c.post("/api/repositories", json=data).json()["id"]
+    assert (
+        restored.get(f"/api/repositories/{other}/experiments/{report_id}").status_code
+        == 400
+    )
+
+    monkeypatch.delenv("CODEDNA_ENABLE_TESTS", raising=False)
+    attempt = c.post(
+        route + "/experiments",
+        json={"omit": ids[1], "baseline": ids[1], "runner": "pytest"},
+    ).json()
+    saved = restored.get(f"{route}/experiments/{attempt['report_id']}").json()
+    assert saved["mode"] == "pytest"
+    assert saved["baseline"] == ids[1]
+    assert saved["tests"]["status"] == "Unavailable"
