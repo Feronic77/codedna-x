@@ -91,3 +91,17 @@ Live validation exercised POST /api/repositories/{id}/ask with pallets/itsdanger
 
 All four citation occurrences matched the corresponding GitHub issue or pull request detail endpoint on number, title, URL, creation timestamp and update timestamp. Links: https://github.com/pallets/itsdangerous/issues/137 and https://github.com/pallets/itsdangerous/pull/408.
 An Edge smoke test rendered the verified pull request as a clickable dashboard link. The local suite passed 12 tests and skipped two opt-in integrations. Ruff and the JavaScript syntax check passed.
+
+## GitHub description and merge evidence
+
+The repository Q&A endpoint and dashboard now show issue and pull request description excerpts with canonical citation links. Topic search includes descriptions. For merged pull requests, Q&A checks GitHub's reported merge SHA against the selected local history before showing its commit link. An explicit merge question yields insufficient evidence for unmerged pull requests and SHAs outside the selected history.
+
+Live validation used pallets/itsdangerous at imported head 672971d66a2ef9f85151e53283113f33d642dabd. Three unique description sources matched the GitHub API bodies and canonical URLs. The body-only query “Find issues mentioning utcfromtimestamp” found issue #137. Both PR merge links matched the GitHub PR and commit endpoints and passed local Git ancestry checks.
+
+| GitHub record | Verified result |
+| --- | --- |
+| [Issue #137](https://github.com/pallets/itsdangerous/issues/137) | Description excerpt and canonical record link, including the body-only search |
+| [PR #408](https://github.com/pallets/itsdangerous/pull/408) | Description excerpt and [merge commit b0410878b9e46bd4c008eeac8cf4ed3d345e69b4](https://github.com/pallets/itsdangerous/commit/b0410878b9e46bd4c008eeac8cf4ed3d345e69b4) |
+| [PR #296](https://github.com/pallets/itsdangerous/pull/296) | Description excerpt and [merge commit 25494a8b4d0968b8fe92877435a62abd1aa54c47](https://github.com/pallets/itsdangerous/commit/25494a8b4d0968b8fe92877435a62abd1aa54c47) |
+
+“Which commit merged PR #408?” returned the verified SHA at the imported head and “Insufficient evidence” at the merge commit's parent. Edge rendered the description citation and merge link. The local suite passed 12 tests and skipped two opt-in integrations. Ruff and the JavaScript syntax check passed.

@@ -20,6 +20,7 @@ def test_github_citations(history, tmp_path, monkeypatch):  # noqa: F811
     issue = {
         "number": 12,
         "title": "Billing totals",
+        "body": "The invoice should use decimal rounding.",
         "created_at": created,
         "updated_at": "2099-01-01T00:00:00Z",
         "html_url": "https://github.com/demo/example/issues/12",
@@ -30,14 +31,24 @@ def test_github_citations(history, tmp_path, monkeypatch):  # noqa: F811
         "title": "Improve billing totals",
         "html_url": "https://github.com/demo/example/pull/13",
         "pull_request": {},
+        "body": "Use exact decimal calculations for each invoice.",
     }
 
     def upstream(path, query=None):
         if path == "/search/issues":
-            assert query["q"] == "repo:demo/example is:pr in:title billing totals"
+            assert query["q"] == "repo:demo/example is:pr in:title,body billing totals"
             return {"items": [pr, {**pr, "html_url": "https://example.org/pull/14"}]}
-        assert path == "/repos/demo/example/issues/12"
-        return issue
+        if path.endswith("/pulls/13"):
+            return {
+                **pr,
+                "merged": True,
+                "merged_at": created,
+                "merge_commit_sha": head,
+            }
+        return {
+            "/repos/demo/example/issues/12": issue,
+            "/repos/demo/example/issues/13": pr,
+        }[path]
 
     monkeypatch.setattr(github_evidence, "_get", upstream)
     client = TestClient(app)
@@ -45,13 +56,43 @@ def test_github_citations(history, tmp_path, monkeypatch):  # noqa: F811
     result = client.post(route, json={"query": "What is issue #12 about?"}).json()
     assert result["evidence"][0]["url"] == issue["html_url"]
     assert result["evidence"][0]["kind"] == "issue"
+    assert result["evidence"][0]["body_excerpt"] == {
+        "text": issue["body"],
+        "url": issue["html_url"],
+    }
     result = client.post(
         route, json={"query": "Find pull requests about billing totals"}
     ).json()
     assert [hit["url"] for hit in result["evidence"]] == [pr["html_url"]]
+    assert result["evidence"][0]["body_excerpt"]["text"] == pr["body"]
+    assert (
+        result["evidence"][0]["merge_commit"]["url"]
+        == f"https://github.com/demo/example/commit/{head}"
+    )
+    merge = {"query": "Which commit merged PR #13?"}
+    assert head in client.post(route, json=merge).json()["answer"]
+    assert not client.post(route, json={**merge, "commit": commits[0]}).json()[
+        "evidence"
+    ]
     assert client.post(route, json={"query": "PR #12"}).json()["evidence"] == []
     older = {"query": "Issue #12", "commit": commits[0]}
     assert client.post(route, json=older).json()["evidence"] == []
+
+    for flags in ({"merged": False}, {"merge_commit_sha": "f" * 40}):
+
+        def without_verified_merge(path, query=None, *, flags=flags):
+            if path.endswith("/pulls/13"):
+                return {**upstream(path), **flags}
+            return upstream(path, query)
+
+        monkeypatch.setattr(github_evidence, "_get", without_verified_merge)
+        answer = client.post(route, json={"query": "PR #13"}).json()
+        assert "body_excerpt" in answer["evidence"][0]
+        assert "merge_commit" not in answer["evidence"][0]
+        assert (
+            client.post(route, json=merge).json()["classification"]
+            == "Insufficient evidence"
+        )
 
     def offline(*args):
         raise URLError("offline")

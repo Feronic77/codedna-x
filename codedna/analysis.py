@@ -7,22 +7,27 @@ from pathlib import PurePosixPath
 from .store import git, out
 
 
+def redact(message):
+    message = re.sub(
+        r"(?i)(?:gh[pousr]_[a-z0-9]{12,}|github_pat_[a-z0-9_]{16,}|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{16,})",
+        "[redacted]",
+        message,
+    )
+    message = re.sub(
+        r"(?i)(password|token|api[_-]?key)(\s*[:=]\s*)\S+",
+        r"\1\2[redacted]",
+        message,
+    )
+    return message
+
+
 def timeline(repo, head):
     rows = out(repo, "log", "-200", "--first-parent", "--format=%H%x09%aI%x09%s", head)
     entries = []
     for line in rows.splitlines():
         sha, date, *subject = line.split("\t", 2)
         message = subject[0] if subject else ""
-        message = re.sub(
-            r"(?i)(?:gh[pousr]_[a-z0-9]{12,}|github_pat_[a-z0-9_]{16,}|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{16,})",
-            "[redacted]",
-            message,
-        )
-        message = re.sub(
-            r"(?i)(password|token|api[_-]?key)(\s*[:=]\s*)\S+",
-            r"\1\2[redacted]",
-            message,
-        )
+        message = redact(message)
         entries.append({"commit": sha, "date": date, "message": message})
     return entries
 
