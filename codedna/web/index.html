@@ -3,6 +3,11 @@
 <h1>Repository workspace</h1><form id="importer"><label>GitHub URL or local repository path<input id="source" required placeholder="https://github.com/owner/project"></label><button>Import repository</button></form>
 <p id="status" role="status"></p><section><label>Repository<select id="repo"></select></label><label>Historical revision<select id="rev"></select></label></section>
 <article><h2>Dependency explorer</h2><p id="metrics"></p><div id="network"></div><pre id="detail"></pre></article>
+<article>
+<h2>Technical Debt Propagation</h2>
+<button id="analyze-debt">Analyze selected revision</button>
+<div id="debt-results" aria-live="polite"></div>
+</article>
 <article><h2>Repository assistant</h2><form id="ask"><input id="query" required aria-label="Question" placeholder="Which modules import pricing?"><button>Find evidence</button></form><div id="evidence"></div></article>
 <article>
 <h2>Architectural Decision DNA</h2>

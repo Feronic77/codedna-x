@@ -14,7 +14,7 @@ async function historyView(){
     await graph();
     await loadReports();
 }
-async function graph(){for(const id of ['network','detail','evidence','decision-evidence'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
+async function graph(){for(const id of ['network','detail','evidence','decision-evidence','debt-results'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
 el('importer').onsubmit=e=>{e.preventDefault();busy(async()=>repos((await api('/api/repositories',{source:el('source').value.trim()})).id))};
 el('repo').onchange=()=>busy(historyView);el('rev').onchange=()=>busy(graph);
 function citationLink(url,text){
@@ -63,6 +63,78 @@ el('ask').onsubmit=event=>{
             evidence.append(item);
         }
     });
+};
+async function loadDebt(focus){
+    const q=new URLSearchParams({commit:el('rev').value});
+    if(focus)q.set('focus',focus);
+    const result=await api(route()+'/debt?'+q);
+    const panel=el('debt-results');
+    panel.replaceChildren();
+    const measured=document.createElement('h3');
+    measured.textContent='Measured signals';
+    const summary=document.createElement('p');
+    summary.textContent=result.commits_examined+' first-parent commits through '+result.revision.slice(0,12)
+        +' · '+result.skipped.length+' Python files skipped';
+    panel.append(measured,summary);
+    if(!result.modules.length)return;
+    const table=document.createElement('table');
+    const header=table.createTHead().insertRow();
+    for(const title of ['Python file','Branch points','Churn (+/−)','Touching commits','Direct importers']){
+        const th=document.createElement('th');
+        th.scope='col';
+        th.textContent=title;
+        header.append(th);
+    }
+    const body=table.createTBody();
+    for(const row of result.modules){
+        const line=body.insertRow();
+        line.insertCell().append(row.url?citationLink(row.url,row.path):row.path);
+        for(const value of [row.branch_points,'+'+row.added+' / −'+row.removed,row.touches,row.direct_importers]){
+            line.insertCell().textContent=value;
+        }
+    }
+    panel.append(table);
+    const label=document.createElement('label');
+    label.textContent='Trace importers of ';
+    const select=document.createElement('select');
+    select.replaceChildren(...result.modules.map(row=>new Option(row.path,row.path)));
+    select.value=result.focus;
+    select.onchange=()=>busy(()=>loadDebt(select.value));
+    label.append(select);
+    panel.append(label);
+    const selected=result.modules.find(row=>row.path===result.focus);
+    if(selected.recent_changes.length){
+        const evidence=document.createElement('p');
+        evidence.textContent='Recent churn evidence: ';
+        for(const [index,event] of selected.recent_changes.entries()){
+            if(index)evidence.append(' · ');
+            const name=event.commit.slice(0,12)+' (+'+event.added+'/−'+event.removed+')';
+            evidence.append(event.url?citationLink(event.url,name):name);
+        }
+        panel.append(evidence);
+    }
+    const inferred=document.createElement('h3');
+    inferred.textContent='Inferred impact';
+    const note=document.createElement('p');
+    note.textContent=result.inferred_impact.length+' reachable importers within '+result.impact_hop_limit
+        +' hops. Paths indicate potential exposure to changes.';
+    panel.append(inferred,note);
+    const list=document.createElement('ul');
+    for(const impact of result.inferred_impact){
+        const item=document.createElement('li');
+        item.append(impact.path+' · '+impact.hops+' hop'+(impact.hops===1?'':'s')+' · ');
+        for(const [index,edge] of impact.chain.entries()){
+            if(index)item.append(' → ');
+            const name=edge.source+':'+edge.line;
+            item.append(edge.url?citationLink(edge.url,name):name);
+        }
+        item.append(' → '+result.focus);
+        list.append(item);
+    }
+    panel.append(list);
+}
+el('analyze-debt').onclick=()=>{
+    if(el('repo').value)busy(()=>loadDebt());
 };
 function renderDecision(result){
     const panel=el('decision-evidence');

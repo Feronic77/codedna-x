@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .analysis import revision, snapshot, timeline
+from .debt import analyze_debt
 from .decisions import trace
 from .github_evidence import lookup
 from .pytest_runner import run_upstream
@@ -98,6 +99,12 @@ def history(key: str):
 def graph(key: str, commit: str | None = None):
     repo, head = registry().resolve(key)
     return snapshot(repo, revision(repo, head, commit))
+
+
+@app.get("/api/repositories/{key}/debt")
+def debt(key: str, commit: str | None = None, focus: str | None = None):
+    repo, head = registry().resolve(key)
+    return analyze_debt(repo, revision(repo, head, commit), focus)
 
 
 @app.post("/api/repositories/{key}/ask")
