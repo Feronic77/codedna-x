@@ -126,3 +126,9 @@ CodeDNA X traced [ItsDangerous issue #150](https://github.com/pallets/itsdangero
 At downstream baseline c30678d19e37011890e2374cca04f7789e101793, replay after the omission stopped at a CHANGES.rst conflict. The downstream experiment produced no paired test outcome. The investigation script uses an explicit Python-side opt-in for first-parent omission of a two-parent merge and verifies that imported refs stay unchanged. See [the cited investigation report](docs/itsdangerous-issue-150-investigation.md) for immutable links, image and probe digests, and reproduction instructions.
 
 Ruff and git diff --check passed. The local suite with Docker integration enabled passed 15 tests and skipped the opt-in Ollama test.
+
+## Resolved downstream replay and paired test
+
+The isolated replay of c30678d19e37011890e2374cca04f7789e101793 now resolves CHANGES.rst explicitly. It removes PR #151's timezone-awareness entry for issue #150 and preserves the downstream future-timestamp entry for issue #126. The replacement applies only to that replay commit and its complete reported conflict set. The reconstruction retained the negative-age guard and restored the naive timestamp conversion. Imported refs were unchanged.
+
+The resolved alternative tree was 6d7814094d678eb50b3be736daf9ef2f2d229323 in two runs. At the downstream revision the original passed the focused Docker probe in 0.907 s (exit 0) and the alternative failed the same assertion in 1.047 s (exit 1). These times are from the final run and include container lifecycle. Both versions used the same probe bytes and image as the earlier merge-boundary comparison. The upstream suite was outside this focused experiment. The local suite with Docker integration enabled passed 15 tests and skipped the opt-in Ollama test. Ruff and git diff --check passed. See [the updated investigation](docs/itsdangerous-issue-150-investigation.md).

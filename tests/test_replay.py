@@ -40,3 +40,23 @@ def test_conflict(history, tmp_path):  # noqa: F811
     assert report["status"] == "Conflict"
     assert report["paths"] == ["price.py"]
     assert report["failed"] == out(source, "rev-parse", "HEAD")
+    replacement = b"def total(n):\n    return n * 3\n"
+
+    def inspect_replay(lab, baseline, alternative):
+        assert baseline == head
+        assert (
+            git(lab, "cat-file", "blob", f"{alternative}:price.py").stdout
+            == replacement
+        )
+        return {"status": "Verified"}
+
+    resolved = experiment(
+        repo,
+        head,
+        ids[1],
+        inspect_replay,
+        resolutions={head: {"price.py": replacement}},
+    )
+    assert resolved["status"] == "Reconstructed"
+    assert resolved["replay"][-1]["resolutions"][0]["path"] == "price.py"
+    assert resolved["tests"]["status"] == "Verified"

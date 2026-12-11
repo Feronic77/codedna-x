@@ -7,10 +7,15 @@ from functools import partial
 from codedna.github_evidence import lookup
 from codedna.replay import experiment
 from codedna.sandbox import paired
-from codedna.store import Store, out
+from codedna.store import Store, git, out
 
 BASELINE = "c30678d19e37011890e2374cca04f7789e101793"
 OMITTED = "1a9b8d1f9968eb248bda69f39d373a6330b692ba"
+OMITTED_CHANGELOG = (
+    b"-   ``datetime`` values are timezone-aware with ``timezone.utc``. Code\n"
+    b"    using ``TimestampSigner.unsign(return_timestamp=True)`` or\n"
+    b"    ``BadTimeSignature.date_signed`` may need to change. :issue:`150`\n"
+)
 PROBE = b"""import sys
 import unittest
 from datetime import datetime, timezone
@@ -39,8 +44,30 @@ def main():
     hit = citation["evidence"][0]
     assert hit["closing_pull_request"]["merge_commit"]["sha"] == OMITTED
     before = out(repo, "show-ref")
-    report = experiment(
-        repo, BASELINE, OMITTED, partial(paired, probe=PROBE), omit_merge=True
+    report = experiment(repo, BASELINE, OMITTED, omit_merge=True)
+    assert report["status"] == "Conflict" and report["paths"] == ["CHANGES.rst"]
+    changelog = git(repo, "cat-file", "blob", f"{BASELINE}:CHANGES.rst").stdout
+    assert changelog.count(OMITTED_CHANGELOG) == 1
+    resolved_changelog = changelog.replace(OMITTED_CHANGELOG, b"")
+
+    def verify_and_run(lab, head, alternative):
+        assert (
+            git(lab, "cat-file", "blob", f"{alternative}:CHANGES.rst").stdout
+            == resolved_changelog
+        )
+        timed = out(lab, "show", f"{alternative}:src/itsdangerous/timed.py")
+        assert (
+            "if age < 0:" in timed and "return datetime.utcfromtimestamp(ts)" in timed
+        )
+        return paired(lab, head, alternative, probe=PROBE)
+
+    resolved = experiment(
+        repo,
+        BASELINE,
+        OMITTED,
+        verify_and_run,
+        omit_merge=True,
+        resolutions={BASELINE: {"CHANGES.rst": resolved_changelog}},
     )
     at_merge = experiment(
         repo, OMITTED, OMITTED, partial(paired, probe=PROBE), omit_merge=True
@@ -48,15 +75,24 @@ def main():
     assert out(repo, "show-ref") == before
     report.pop("original_graph", None)
     report.pop("alternative_graph", None)
+    resolved.pop("original_graph", None)
+    resolved.pop("alternative_graph", None)
     at_merge.pop("original_graph", None)
     at_merge.pop("alternative_graph", None)
     print(
         json.dumps(
-            {"citation": hit, "descendant_replay": report, "at_merge": at_merge},
+            {
+                "citation": hit,
+                "descendant_conflict": report,
+                "resolved_descendant_replay": resolved,
+                "at_merge": at_merge,
+            },
             indent=2,
         )
     )
-    assert report["status"] == "Conflict"
+    assert resolved["status"] == "Reconstructed"
+    assert resolved["tests"]["baseline"]["exit_code"] == 0
+    assert resolved["tests"]["alternative"]["exit_code"] == 1
     assert at_merge["tests"]["baseline"]["exit_code"] == 0
     assert at_merge["tests"]["alternative"]["exit_code"] == 1
 

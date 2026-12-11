@@ -5,7 +5,7 @@ from .analysis import revision, snapshot
 from .store import git, out
 
 
-def experiment(repo, head, omit, runner=None, *, omit_merge=False):
+def experiment(repo, head, omit, runner=None, *, omit_merge=False, resolutions=None):
     revision(repo, head, omit)
     parents = out(repo, "show", "-s", "--format=%P", omit).split()
     later = out(
@@ -48,20 +48,44 @@ def experiment(repo, head, omit, runner=None, *, omit_merge=False):
                 check=False,
             )
             parts = result.stdout.decode("utf-8", "replace").split("\0")
+            tree = parts[0]
+            resolved = []
             if result.returncode == 1:
                 paths = parts[1:]
-                return dict(
-                    report,
-                    status="Conflict",
-                    failed=original,
-                    paths=paths[: paths.index("")] if "" in paths else paths,
-                )
-            if result.returncode:
+                paths = paths[: paths.index("")] if "" in paths else paths
+                replacements = (resolutions or {}).get(original, {})
+                if not paths or set(paths) != replacements.keys():
+                    return dict(report, status="Conflict", failed=original, paths=paths)
+                git(lab, "read-tree", tree)
+                for path in paths:
+                    listing = out(
+                        lab, "--literal-pathspecs", "ls-tree", tree, "--", path
+                    ).split()
+                    if not listing or listing[0] not in ("100644", "100755"):
+                        raise ValueError("Conflict resolution requires a regular file")
+                    blob = (
+                        git(
+                            lab,
+                            "hash-object",
+                            "-w",
+                            "--stdin",
+                            input_bytes=replacements[path],
+                        )
+                        .stdout.decode("ascii")
+                        .strip()
+                    )
+                    git(lab, "update-index", "--cacheinfo", listing[0], blob, path)
+                    resolved.append({"path": path, "blob": blob})
+                tree = out(lab, "write-tree")
+            elif result.returncode:
                 return dict(report, status="Replay failed", failed=original)
             current = out(
-                lab, "commit-tree", parts[0], "-p", current, "-m", "Replay " + original
+                lab, "commit-tree", tree, "-p", current, "-m", "Replay " + original
             )
-            report["replay"].append({"original": original, "alternative": current})
+            entry = {"original": original, "alternative": current}
+            if resolved:
+                entry["resolutions"] = resolved
+            report["replay"].append(entry)
         changed = git(lab, "diff", "--name-only", "-z", head, current).stdout
         report.update(
             status="Reconstructed",

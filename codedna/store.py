@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 
 
-def git(repo, *args, check=True):
+def git(repo, *args, check=True, input_bytes=None):
     env = {
         k: os.environ[k]
         for k in ("PATH", "SystemRoot", "TEMP", "TMP", "LANG")
@@ -42,6 +42,7 @@ def git(repo, *args, check=True):
         ],
         cwd=repo,
         env=env,
+        input=input_bytes,
         check=False,
         capture_output=True,
         timeout=90,
