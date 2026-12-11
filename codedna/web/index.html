@@ -14,7 +14,28 @@
 <button id="analyze-risk">Estimate change risk</button>
 <div id="risk-results" aria-live="polite"></div>
 </article>
-<article><h2>Repository assistant</h2><form id="ask"><input id="query" required aria-label="Question" placeholder="Which modules import pricing?"><button>Find evidence</button></form><div id="evidence"></div></article>
+<article><h2>Repository assistant</h2><form id="ask"><input id="query" required aria-label="Question" placeholder="Which modules import pricing?"><button>Find evidence</button></form><div id="evidence"></div>
+<details>
+<summary>Verify a claim</summary>
+<form id="verify-claim">
+<label>Claim type <select id="claim-type"><option value="paired_outcome">Paired test outcome</option><option value="direct_import">Direct import</option><option value="potential_impact">Potential dependency impact</option></select></label>
+<fieldset id="claim-experiment">
+<legend>Saved experiment</legend>
+<label>Report <select id="claim-report"></select></label>
+<label>Original outcome <select id="claim-baseline"><option value="passed">Passed</option><option value="failed">Failed</option></select></label>
+<label>Alternative outcome <select id="claim-alternative"><option value="failed">Failed</option><option value="passed">Passed</option></select></label>
+</fieldset>
+<fieldset id="claim-import" hidden>
+<legend>Python paths</legend>
+<label>Importing or affected file <input id="claim-source" placeholder="src/package/client.py"></label>
+<label>Imported or changed file <input id="claim-target" placeholder="src/package/core.py"></label>
+</fieldset>
+<label>Verification revision SHA <input id="claim-revision" placeholder="Optional full SHA, defaults to selected revision"></label>
+<button>Check claim</button>
+</form>
+<div id="claim-result" aria-live="polite"></div>
+</details>
+</article>
 <article>
 <h2>Architectural Decision DNA</h2>
 <form id="decision-form">

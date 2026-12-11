@@ -45,7 +45,7 @@ def churn_history(repo, revision, window=WINDOW):
     return commits, history
 
 
-def _impact(reverse, focus):
+def trace_importers(reverse, focus):
     seen = {focus}
     queue = deque([(focus, [])])
     result = []
@@ -115,6 +115,6 @@ def analyze_debt(repo, revision, focus=None, *, graph=None):
         "impact_hop_limit": MAX_HOPS,
         "modules": modules,
         "focus": focus,
-        "inferred_impact": _impact(reverse, focus) if focus else [],
+        "inferred_impact": trace_importers(reverse, focus) if focus else [],
         "skipped": graph["skipped"],
     }

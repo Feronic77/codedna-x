@@ -22,6 +22,7 @@ from .retrieve import ask
 from .risk import assess_risk
 from .sandbox import paired
 from .store import Store, git
+from .verifier import ImportClaim, PairedClaim, verify_claim
 
 app = FastAPI(title="CodeDNA X")
 app.add_middleware(
@@ -56,7 +57,8 @@ class Import(BaseModel):
 
 
 class Question(BaseModel):
-    query: str = Field(min_length=1, max_length=500)
+    query: str | None = Field(default=None, min_length=1, max_length=500)
+    claim: ImportClaim | PairedClaim | None = Field(default=None, discriminator="kind")
     commit: str | None = None
     hybrid: bool = True
 
@@ -120,12 +122,35 @@ def risk(key: str, commit: str | None = None):
 
 @app.post("/api/repositories/{key}/ask")
 def question(key: str, body: Question):
-    repo, head = registry().resolve(key)
+    store = registry()
+    repo, head = store.resolve(key)
     selected = revision(repo, head, body.commit)
+    if body.claim:
+        if body.query:
+            raise ValueError("Submit a question or a structured claim")
+        claim = verify_claim(repo, selected, store, key, body.claim)
+        return {
+            "retriever": "Claim verifier",
+            "classification": claim["classification"],
+            "answer": claim["explanation"],
+            "evidence": claim["evidence"],
+            "claims": [claim],
+        }
+    if not body.query:
+        raise ValueError("Enter a question or claim")
     github = lookup(repo, selected, body.query, historical=selected != head)
-    if github is not None:
-        return github
-    return ask(repo, selected, body.query, body.hybrid)
+    result = (
+        github if github is not None else ask(repo, selected, body.query, body.hybrid)
+    )
+    result["claims"] = [
+        {
+            "text": hit["text"],
+            "classification": result["classification"],
+            "evidence": [hit],
+        }
+        for hit in result["evidence"]
+    ]
+    return result
 
 
 @app.get("/api/repositories/{key}/decisions/{number}")

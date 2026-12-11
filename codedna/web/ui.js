@@ -12,10 +12,11 @@ async function historyView(){
     for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha','apply-after','suite-commit','previous-revision','function-path','function-symbol'])el(id).value='';
     el('omit-merge').checked=false;
     el('risk-revision').value='';
+    el('claim-revision').value='';
     await graph();
     await loadReports();
 }
-async function graph(){for(const id of ['network','detail','evidence','decision-evidence','debt-results','risk-results'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
+async function graph(){for(const id of ['network','detail','evidence','decision-evidence','debt-results','risk-results','claim-result'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
 el('importer').onsubmit=e=>{e.preventDefault();busy(async()=>repos((await api('/api/repositories',{source:el('source').value.trim()})).id))};
 el('repo').onchange=()=>busy(historyView);el('rev').onchange=()=>busy(graph);
 function citationLink(url,text){
@@ -63,6 +64,59 @@ el('ask').onsubmit=event=>{
             }
             evidence.append(item);
         }
+    });
+};
+function renderClaim(claim){
+    const panel=el('claim-result');
+    panel.replaceChildren();
+    const title=document.createElement('h3');
+    title.textContent=claim.classification;
+    const statement=document.createElement('p');
+    statement.textContent=claim.text;
+    const explanation=document.createElement('p');
+    explanation.textContent=claim.explanation;
+    panel.append(title,statement,explanation);
+    const evidence=document.createElement('ul');
+    for(const record of claim.evidence){
+        const row=document.createElement('li');
+        if(record.kind==='experiment'){
+            row.textContent=record.text+' Baseline '+record.baseline.slice(0,12)
+                +' · exit codes '+record.baseline_exit+' / '+record.alternative_exit+' ';
+            const open=document.createElement('button');
+            open.textContent='Open cited experiment report';
+            open.onclick=()=>busy(async()=>{
+                await loadReports(record.report_id);
+                renderReport(await api(route()+'/experiments/'+record.report_id));
+                el('report').scrollIntoView();
+            });
+            row.append(open);
+        }else{
+            const label=record.text+' · line '+record.line;
+            row.append(record.url?citationLink(record.url,label):label+' · '+record.commit.slice(0,12));
+        }
+        evidence.append(row);
+    }
+    if(evidence.childNodes.length)panel.append(evidence);
+}
+el('claim-type').onchange=()=>{
+    const paired=el('claim-type').value==='paired_outcome';
+    el('claim-experiment').hidden=!paired;
+    el('claim-import').hidden=paired;
+};
+el('verify-claim').onsubmit=event=>{
+    event.preventDefault();
+    if(!el('repo').value)return;
+    busy(async()=>{
+        const kind=el('claim-type').value;
+        const claim=kind==='paired_outcome'
+            ?{kind,report_id:el('claim-report').value,baseline:el('claim-baseline').value,
+                alternative:el('claim-alternative').value}
+            :{kind,source:el('claim-source').value.trim(),target:el('claim-target').value.trim()};
+        if(Object.values(claim).some(value=>!value))throw Error('Fill in the claim evidence fields.');
+        const result=await api(route()+'/ask',{
+            claim,commit:el('claim-revision').value.trim()||el('rev').value
+        });
+        renderClaim(result.claims[0]);
     });
 };
 async function loadDebt(focus){
@@ -280,6 +334,12 @@ async function loadReports(selected=''){
     ));
     el('saved-reports').replaceChildren(new Option('Select a report',''),...options);
     el('saved-reports').value=selected;
+    const claimReport=el('claim-report');
+    const previous=claimReport.value;
+    claimReport.replaceChildren(new Option('Select a saved report',''),...rows
+        .filter(row=>row.mode==='pytest'||row.mode==='unittest')
+        .map(row=>new Option(new Date(row.created_at).toLocaleString()+' · '+row.mode+' · '+row.id.slice(0,8),row.id)));
+    if([...claimReport.options].some(option=>option.value===previous))claimReport.value=previous;
 }
 function renderReport(report){
     const panel=el('report');

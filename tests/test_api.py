@@ -3,6 +3,7 @@ from test_store import history  # noqa: F401
 
 from codedna import decisions
 from codedna.app import app
+from codedna.store import Store
 
 
 def test_workflow(history, tmp_path, monkeypatch):  # noqa: F811
@@ -120,3 +121,68 @@ def test_decision_trace(history, tmp_path, monkeypatch):  # noqa: F811
         client.get(route + "/decisions/7", params={"commit": parent}).json()["status"]
         == "Insufficient evidence"
     )
+
+
+def test_verify_claims(history, tmp_path, monkeypatch):  # noqa: F811
+    source, (root, _, head) = history
+    state = tmp_path / "registry"
+    monkeypatch.setenv("CODEDNA_STATE", str(state))
+    store = Store(state)
+    item = store.ingest(str(source))
+    result = {
+        "status": "Reconstructed",
+        "baseline": head,
+        "alternative_tree": "a" * 40,
+        "tests": {
+            "status": "Completed",
+            "image": "sha256:" + "b" * 64,
+            "suite_commit": head,
+            "baseline": {
+                "counts": {"tests": 2, "failures": 0, "errors": 0, "skipped": 0},
+                "exit_code": 0,
+            },
+            "alternative": {
+                "counts": {"tests": 2, "failures": 1, "errors": 0, "skipped": 0},
+                "exit_code": 1,
+            },
+        },
+    }
+    report = store.save_report(item["id"], "pytest", result)
+    c = TestClient(app)
+    route = f"/api/repositories/{item['id']}/ask"
+
+    def verify(claim, commit=None):
+        response = c.post(route, json={"claim": claim, "commit": commit})
+        assert response.status_code == 200
+        answer = response.json()
+        assert answer["classification"] == answer["claims"][0]["classification"]
+        return answer
+
+    pair = {
+        "kind": "paired_outcome",
+        "report_id": report["id"],
+        "baseline": "passed",
+        "alternative": "failed",
+    }
+    answer = verify(pair)
+    assert answer["classification"] == "Experimentally verified"
+    assert answer["evidence"][0]["alternative_exit"] == 1
+    assert verify({**pair, "alternative": "passed"})["classification"] == "Contradicted"
+    assert verify(pair, root)["classification"] == "Insufficient evidence"
+    assert (
+        verify({**pair, "report_id": "f" * 32})["classification"]
+        == "Insufficient evidence"
+    )
+    result["tests"]["alternative"]["counts"]["errors"] = 1
+    errored = store.save_report(item["id"], "pytest", result)
+    assert (
+        verify({**pair, "report_id": errored["id"]})["classification"]
+        == "Insufficient evidence"
+    )
+
+    edge = {"kind": "direct_import", "source": "invoice.py", "target": "price.py"}
+    check = verify(edge)
+    assert check["classification"] == "Supported by repository evidence"
+    assert check["evidence"][0]["line"] == 1
+    assert verify({**edge, "kind": "potential_impact"})["classification"] == "Inferred"
+    assert verify(edge, root)["classification"] == "Insufficient evidence"
