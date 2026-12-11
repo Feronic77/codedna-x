@@ -1,5 +1,6 @@
 import os
 import re
+from difflib import unified_diff
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -12,13 +13,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .analysis import revision, snapshot, timeline
+from .analysis import redact, revision, snapshot, timeline
 from .debt import analyze_debt
 from .decisions import trace
 from .github_evidence import lookup
 from .multihop import ask_chain
 from .pytest_runner import run_upstream
-from .replay import experiment
+from .replay import CONFLICT_PREVIEW_LIMIT, experiment
 from .retain import retain_function
 from .retrieve import ask
 from .risk import assess_risk
@@ -289,21 +290,82 @@ def run_experiment(key: str, body: Intervention, retry_of: str | None = None):
     return {**result, "report_id": saved["id"]}
 
 
-@app.post("/api/repositories/{key}/experiments/{report_id}/resolve")
-def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
-    report = registry().report(key, report_id, include_retry=True)
-    settings = report.get("_retry")
-    if settings is None or report["status"] != "Conflict":
+def conflict_request(store, key, report_id, files):
+    report = store.report(key, report_id, include_retry=True)
+    if "_retry" not in report or report["status"] != "Conflict":
         raise ValueError("This report has no guided conflict retry")
-    if set(body.files) != set(report["paths"]) or not all(
-        "draft" in item for item in report["conflict_files"]
+    if (
+        not files
+        or set(files) != set(report["paths"])
+        or not all("draft" in item for item in report["conflict_files"])
     ):
         raise ValueError("Provide a replacement for each editable conflict file")
     if any(
         re.search(r"(?m)^(?:<{7,}|\|{7,}|>{7,})(?:[ \t]|\r?$)", text)
-        for text in body.files.values()
+        for text in files.values()
     ):
         raise ValueError("Remove Git conflict markers before retrying")
+    return report
+
+
+@app.post("/api/repositories/{key}/experiments/{report_id}/preview")
+def preview_conflict(key: str, report_id: str, body: ConflictResolution):
+    store = registry()
+    report = conflict_request(store, key, report_id, body.files)
+    if sum(len(text.encode()) for text in body.files.values()) > 1024**2:
+        raise ValueError("Resolution content exceeds 1 MiB")
+    repo, _ = store.resolve(key)
+    baseline = report["baseline"]
+    changes = []
+    remaining = CONFLICT_PREVIEW_LIMIT
+    for path, text in body.files.items():
+        file = {"path": path}
+        changes.append(file)
+        entry = git(
+            repo, "--literal-pathspecs", "ls-tree", baseline, "--", path
+        ).stdout.split()
+        if entry and entry[0] not in (b"100644", b"100755"):
+            file["reason"] = "The original is not a regular file."
+            continue
+        size = (
+            int(git(repo, "cat-file", "-s", entry[2].decode()).stdout) if entry else 0
+        )
+        if size > remaining or len(text.encode()) > CONFLICT_PREVIEW_LIMIT:
+            file["reason"] = "File exceeds the text preview limits."
+            continue
+        remaining -= size
+        try:
+            original = (
+                git(repo, "cat-file", "blob", entry[2].decode()).stdout.decode()
+                if entry
+                else ""
+            )
+        except UnicodeDecodeError:
+            file["reason"] = "The original file is not UTF-8 text."
+            continue
+        if "\0" in original or "\0" in text:
+            file["reason"] = "Binary content cannot be previewed."
+            continue
+        lines = unified_diff(
+            original.splitlines(keepends=True),
+            text.splitlines(keepends=True),
+            fromfile="a/" + path,
+            tofile="b/" + path,
+        )
+        patch = "".join(
+            line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+            for line in lines
+        )
+        file["diff"] = redact(patch)[:CONFLICT_PREVIEW_LIMIT]
+        if len(patch) > CONFLICT_PREVIEW_LIMIT:
+            file["truncated"] = True
+    return {"baseline": baseline, "files": changes}
+
+
+@app.post("/api/repositories/{key}/experiments/{report_id}/resolve")
+def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
+    report = conflict_request(registry(), key, report_id, body.files)
+    settings = report["_retry"]
     settings["resolutions"][report["failed"]] = body.files
     return run_experiment(
         key, Intervention.model_validate(settings), retry_of=report_id

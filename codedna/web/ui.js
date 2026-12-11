@@ -401,13 +401,16 @@ function conflictBlocks(draft){
         }else if(block && line.length===block.width){
             if(line[0]==='|' && block.replayEnd===undefined){
                 block.replayEnd=marker.index;
+                block.baseStart=end;
             }else if(line[0]==='=' && block.incomingStart===undefined){
                 block.replayEnd??=marker.index;
+                if(block.baseStart!==undefined)block.base=draft.slice(block.baseStart,marker.index);
                 block.incomingStart=end;
             }else if(line[0]==='>' && block.incomingStart!==undefined){
                 blocks.push({
                     start:block.start,end,
                     replay:draft.slice(block.replayStart,block.replayEnd),
+                    base:block.base,
                     incoming:draft.slice(block.incomingStart,marker.index),
                 });
                 block=undefined;
@@ -456,15 +459,16 @@ function conflictEditor(file, form){
         status.textContent='Choose a side or enter your own resolution.';
         let decided=false;
         const mark=message=>{decided=true;status.textContent=message};
-        for(const [name,content] of [['Replay',block.replay],['Incoming',block.incoming]]){
+        for(const [name,content] of [['Replay',block.replay],['Common base',block.base],['Incoming',block.incoming]]){
             const side=document.createElement('div');
             const title=document.createElement('h5');
             title.textContent=name;
             const code=document.createElement('pre');
-            code.textContent=content||'(empty)';
+            code.textContent=content===undefined?'Unavailable in this saved draft.':content||'(empty)';
             const select=document.createElement('button');
             select.type='button';
             select.textContent='Use '+name.toLowerCase();
+            select.disabled=content===undefined;
             select.onclick=()=>{edit.value=content;mark(name+' selected')};
             side.append(title,code,select);
             sides.append(side);
@@ -521,17 +525,26 @@ function renderConflict(report, panel){
         return;
     }
     const help=document.createElement('p');
-    help.textContent='Compare the replay so far with the incoming change. Choose or edit a resolution for each block, then retry with the saved settings.';
+    help.textContent='Compare the replay, common base, and incoming change. Resolve each block and preview the diff against the original baseline before retrying.';
     const form=document.createElement('form');
     form.className='conflict-editor';
     const editors=report.conflict_files.map(file=>[file,conflictEditor(file,form)]);
+    const preview=document.createElement('button');
+    preview.type='button';
+    preview.textContent='Preview resolved diff';
+    const previewPanel=document.createElement('div');
+    previewPanel.className='conflict-preview';
+    previewPanel.setAttribute('aria-live','polite');
+    form.oninput=()=>previewPanel.replaceChildren();
+    form.onclick=event=>{
+        if(event.target.closest('.conflict-file button'))previewPanel.replaceChildren();
+    };
     const retry=document.createElement('button');
     retry.textContent='Apply resolutions and retry';
     const error=document.createElement('div');
     error.setAttribute('role','alert');
-    form.append(retry,error);
-    form.onsubmit=event=>{
-        event.preventDefault();
+    form.append(preview,previewPanel,retry,error);
+    const request=(action,onSuccess)=>{
         error.textContent='';
         let files;
         try{
@@ -545,13 +558,36 @@ function renderConflict(report, panel){
         }
         busy(async()=>{
             try{
-                const result=await api(route()+'/experiments/'+report.id+'/resolve',{files});
-                await loadReports(result.report_id);
-                renderReport(await api(route()+'/experiments/'+result.report_id));
+                const result=await api(route()+'/experiments/'+report.id+'/'+action,{files});
+                await onSuccess(result);
             }catch(failure){
                 error.textContent=failure.message;
                 throw failure;
             }
+        });
+    };
+    preview.onclick=()=>request('preview',result=>{
+        const title=document.createElement('h4');
+        title.textContent='Resolved diff against original baseline '+result.baseline.slice(0,12);
+        previewPanel.replaceChildren(title);
+        for(const file of result.files){
+            const heading=document.createElement('h5');
+            heading.textContent=file.path;
+            const diff=document.createElement('pre');
+            diff.textContent=file.reason || file.diff || 'No changes against the original baseline.';
+            previewPanel.append(heading,diff);
+            if(file.truncated){
+                const notice=document.createElement('p');
+                notice.textContent='Diff preview truncated.';
+                previewPanel.append(notice);
+            }
+        }
+    });
+    form.onsubmit=event=>{
+        event.preventDefault();
+        request('resolve',async result=>{
+            await loadReports(result.report_id);
+            renderReport(await api(route()+'/experiments/'+result.report_id));
         });
     };
     panel.append(help,form);

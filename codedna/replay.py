@@ -155,6 +155,8 @@ def experiment(
             )
             result = git(
                 lab,
+                "-c",
+                "merge.conflictStyle=diff3",
                 "merge-tree",
                 "--write-tree",
                 "--name-only",

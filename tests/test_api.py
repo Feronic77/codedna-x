@@ -88,15 +88,26 @@ def test_guided_conflict_retry(history, tmp_path, monkeypatch):  # noqa: F811
     (file,) = saved["conflict_files"]
     assert file["path"] == "price.py"
     assert "<<<<<<<" in file["draft"]
+    assert "|||||||" in file["draft"]
+    assert "    return n\n=======" in file["draft"].replace("\r\n", "\n")
     for files in ({"other.py": ""}, {"price.py": file["draft"]}):
         assert (
             client.post(saved_url + "/resolve", json={"files": files}).status_code
             == 400
         )
-    result = client.post(
-        saved_url + "/resolve",
-        json={"files": {"price.py": "def total(n):\n    return n * 3\n"}},
-    ).json()
+    newline = "\r\n" if "\r\n" in file["draft"] else "\n"
+    replacement = {
+        "files": {"price.py": f"def total(n):{newline}    return n * 3{newline}"}
+    }
+    preview = client.post(saved_url + "/preview", json=replacement).json()
+    assert preview["baseline"] == saved["baseline"]
+    (diff,) = preview["files"]
+    assert diff["path"] == "price.py"
+    assert "-    return n * 2\n+    return n * 3\n" in diff["diff"].replace(
+        "\r\n", "\n"
+    )
+    assert len(client.get(route).json()) == 1
+    result = client.post(saved_url + "/resolve", json=replacement).json()
     assert result["status"] == "Reconstructed"
     assert result["retry_of"] == attempt["report_id"]
     assert result["tests"]["status"] == "Unavailable"
