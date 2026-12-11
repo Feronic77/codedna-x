@@ -17,7 +17,18 @@ The resolved replay applied one descendant. The resolution produced changelog bl
 | Original downstream revision | Passed | 0 | 0.907 s |
 | Resolved replay with the closing PR omitted | Assertion failed | 1 | 1.047 s |
 
-The same focused unittest and Linux image identified below were used for both downstream runs. This verifies that the timezone-awareness regression persisted after the resolved replay. The negative-age change was checked in source. The probe covers timezone awareness, and the upstream suite was outside the experiment.
+The same focused unittest and Linux image identified below were used for both downstream runs. This verifies that the timezone-awareness regression persisted after the resolved replay. The negative-age change was checked in source. The full upstream suite was run separately below.
+
+### Upstream pytest suite
+
+Both downstream snapshots used the original revision's unmodified `tests/` tree `f24ab812ce8bb5f94965fe67b405c2618b553247` and the same upstream `setup.cfg`. Code loaded from each snapshot's own `src/` tree. The image ran Python 3.12.16, pytest 8.3.5, and freezegun 1.5.1. Dependencies were installed into the image before any repository content was staged. Each run used a fresh offline container with a read-only root filesystem, a non-root user, no host mounts, and the same runner limits. [Upstream tests](https://github.com/pallets/itsdangerous/tree/c30678d19e37011890e2374cca04f7789e101793/tests) · [Upstream pytest configuration](https://github.com/pallets/itsdangerous/blob/c30678d19e37011890e2374cca04f7789e101793/setup.cfg)
+
+| Configuration | Original passed / failed | Resolved replay passed / failed | Exit codes | Wall times |
+| --- | ---: | ---: | --- | --- |
+| Upstream warning policy | 415 / 0 | 317 / 98 | 0 / 1 | 2.390 s / 2.782 s |
+| Diagnostic, ignoring only the `utcfromtimestamp()` deprecation warning | 415 / 0 | 401 / 14 | 0 / 1 | 2.250 s / 2.187 s |
+
+Both configurations collected 415 cases per snapshot, with zero errors and zero skips. With the upstream policy, pytest treated the Python 3.12 deprecation warning as an error in each affected test, so all 98 failed cases reported that warning. The diagnostic pair surfaced 14 assertions comparing naive timestamps with UTC-aware expectations across timed signer, serializer, JWS, and URL-safe cases. One example is `TestTimestampSigner::test_return_timestamp`. Both comparisons reconstructed alternative tree `6d7814094d678eb50b3be736daf9ef2f2d229323`. The test image ID was `sha256:47008d46cd8d07b7fbd87fdb34c164cc496dce78a94047b48ccd19c4ea42f287`. [Upstream timestamp tests](https://github.com/pallets/itsdangerous/blob/c30678d19e37011890e2374cca04f7789e101793/tests/test_itsdangerous/test_timed.py)
 
 ### Earlier merge-boundary comparison
 
@@ -37,4 +48,12 @@ With authenticated `gh`, the Linux Docker engine, and `python:3.12-slim` availab
 ```powershell
 $env:CODEDNA_ENABLE_TESTS = "1"
 uv run python -m evaluation.investigate_itsdangerous
+```
+
+Run the upstream pytest comparisons using the pinned evaluation image recipe:
+
+```powershell
+Get-Content evaluation/itsdangerous-pytest.Dockerfile -Raw | docker build -t codedna-itsdangerous-pytest:local -
+uv run python -m evaluation.itsdangerous_pytest
+uv run python -m evaluation.itsdangerous_pytest --ignore-utcfromtimestamp-warning
 ```

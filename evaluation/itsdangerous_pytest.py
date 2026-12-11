@@ -1,0 +1,117 @@
+"""Run the pinned upstream suite against both downstream trees."""
+
+import json
+import os
+import subprocess
+import tempfile
+import time
+import uuid
+from functools import partial
+
+from codedna.sandbox import container_command, package
+from codedna.store import out
+from evaluation.investigate_itsdangerous import main
+
+IMAGE = "codedna-itsdangerous-pytest:local"
+BOOT = """import contextlib, json, os, sys, tarfile, platform
+import xml.etree.ElementTree as ET
+from importlib.metadata import version
+os.chdir('/tmp')
+with tarfile.open(fileobj=sys.stdin.buffer, mode='r|*') as archive:
+    archive.extractall(filter='data')
+sys.path[:0] = ['/tmp/src', '/tmp/tests']
+os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'
+import pytest
+args = ['-q', '-p', 'no:cacheprovider', '--junitxml=/tmp/results.xml',
+        '--basetemp=/tmp/pytest-run', 'tests']
+with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+    code = pytest.main(args + extra_options)
+root = ET.parse('/tmp/results.xml').getroot()
+suite = root.find('testsuite')
+cases = []
+for case in suite.findall('testcase'):
+    for tag in ('failure', 'error', 'skipped'):
+        event = case.find(tag)
+        if event is not None:
+            name = case.get('classname') + '::' + case.get('name')
+            cases.append([tag, name, (event.get('message') or '')[:500]])
+            break
+print(json.dumps(dict(python=platform.python_version(), pytest=pytest.__version__,
+                      freezegun=version('freezegun'), counts=suite.attrib, cases=cases)))
+sys.exit(code)
+"""
+
+
+def run_upstream(repo, baseline, alternative, *, diagnostic=False):
+    if os.getenv("CODEDNA_ENABLE_TESTS") != "1":
+        raise ValueError("Set CODEDNA_ENABLE_TESTS=1 to run the Docker investigation")
+    if out(repo, "rev-parse", f"{baseline}:setup.cfg") != out(
+        repo, "rev-parse", f"{alternative}:setup.cfg"
+    ):
+        raise ValueError(
+            "The snapshots must use the same upstream pytest configuration"
+        )
+    inspected = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Os}} {{.Id}}", IMAGE],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    ).stdout.split()
+    if inspected[0] != "linux":
+        raise ValueError("The pytest runner requires a Linux image")
+    digest = inspected[1]
+    report = {
+        "image": digest,
+        "suite_commit": baseline,
+        "suite_tree": out(repo, "rev-parse", f"{baseline}:tests"),
+    }
+    extra_options = (
+        ["-W", "ignore:datetime.datetime.utcfromtimestamp():DeprecationWarning"]
+        if diagnostic
+        else []
+    )
+    report["extra_pytest_options"] = extra_options
+    boot = f"extra_options = {extra_options!r}\n" + BOOT
+    for label, state in (("baseline", baseline), ("alternative", alternative)):
+        data = package(repo, baseline, state)
+        name = "codedna-pytest-" + uuid.uuid4().hex
+        start = time.monotonic()
+        with tempfile.TemporaryFile() as output:
+            try:
+                run = subprocess.run(
+                    container_command(digest, name, boot),
+                    input=data,
+                    stdout=output,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    timeout=45,
+                )
+            finally:
+                subprocess.run(
+                    ["docker", "rm", "-f", name],
+                    capture_output=True,
+                    check=False,
+                    timeout=10,
+                )
+            output.seek(0)
+            evidence = json.loads(output.read(256 * 1024))
+        report[label] = {
+            **evidence,
+            "exit_code": run.returncode,
+            "wall_seconds": round(time.monotonic() - start, 3),
+        }
+    return report
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ignore-utcfromtimestamp-warning", action="store_true")
+    args = parser.parse_args()
+    main(
+        downstream_runner=partial(
+            run_upstream, diagnostic=args.ignore_utcfromtimestamp_warning
+        )
+    )

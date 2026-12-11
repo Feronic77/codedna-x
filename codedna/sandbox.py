@@ -50,6 +50,35 @@ def package(repo, base, state, *, probe=None):
     return buf.getvalue()
 
 
+def container_command(digest, name, boot):
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "-i",
+        "--pull=never",
+        "--name",
+        name,
+        "--network=none",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--read-only",
+        "--user=65534:65534",
+        "--cpus=1",
+        "--memory=256m",
+        "--memory-swap=256m",
+        "--pids-limit=64",
+        "--tmpfs=/tmp:rw,noexec,nosuid,size=64m",
+        "--log-driver=none",
+        "--entrypoint=python",
+        digest,
+        "-I",
+        "-B",
+        "-c",
+        boot,
+    ]
+
+
 def paired(repo, head, alternative, *, probe=None):
     if os.getenv("CODEDNA_ENABLE_TESTS") != "1" or not shutil.which("docker"):
         return {
@@ -80,32 +109,7 @@ def paired(repo, head, alternative, *, probe=None):
     for label, rev in (("baseline", head), ("alternative", alternative)):
         payload = package(repo, head, rev, probe=probe)
         name = "codedna-" + uuid.uuid4().hex
-        command = [
-            "docker",
-            "run",
-            "--rm",
-            "-i",
-            "--pull=never",
-            "--name",
-            name,
-            "--network=none",
-            "--cap-drop=ALL",
-            "--security-opt=no-new-privileges",
-            "--read-only",
-            "--user=65534:65534",
-            "--cpus=1",
-            "--memory=256m",
-            "--memory-swap=256m",
-            "--pids-limit=64",
-            "--tmpfs=/tmp:rw,noexec,nosuid,size=64m",
-            "--log-driver=none",
-            "--entrypoint=python",
-            digest,
-            "-I",
-            "-B",
-            "-c",
-            BOOT,
-        ]
+        command = container_command(digest, name, BOOT)
         start = time.monotonic()
         run_status = None
         try:

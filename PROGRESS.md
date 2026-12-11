@@ -132,3 +132,14 @@ Ruff and git diff --check passed. The local suite with Docker integration enable
 The isolated replay of c30678d19e37011890e2374cca04f7789e101793 now resolves CHANGES.rst explicitly. It removes PR #151's timezone-awareness entry for issue #150 and preserves the downstream future-timestamp entry for issue #126. The replacement applies only to that replay commit and its complete reported conflict set. The reconstruction retained the negative-age guard and restored the naive timestamp conversion. Imported refs were unchanged.
 
 The resolved alternative tree was 6d7814094d678eb50b3be736daf9ef2f2d229323 in two runs. At the downstream revision the original passed the focused Docker probe in 0.907 s (exit 0) and the alternative failed the same assertion in 1.047 s (exit 1). These times are from the final run and include container lifecycle. Both versions used the same probe bytes and image as the earlier merge-boundary comparison. The upstream suite was outside this focused experiment. The local suite with Docker integration enabled passed 15 tests and skipped the opt-in Ollama test. Ruff and git diff --check passed. See [the updated investigation](docs/itsdangerous-issue-150-investigation.md).
+
+## Upstream ItsDangerous pytest comparison
+
+Ran all 415 upstream pytest cases from c30678d19e37011890e2374cca04f7789e101793 (tests tree f24ab812ce8bb5f94965fe67b405c2618b553247) against the pinned original and the resolved downstream alternative tree 6d7814094d678eb50b3be736daf9ef2f2d229323. Both used identical test files and upstream pytest configuration, in separate offline restricted Docker containers. The pinned test environment used Python 3.12.16, pytest 8.3.5 and freezegun 1.5.1.
+
+| Configuration | Original | Resolved replay |
+| --- | --- | --- |
+| Upstream warning policy | 415 passed, 0 failed, exit 0, 2.390 s | 317 passed, 98 failed, exit 1, 2.782 s |
+| Diagnostic with only the utcfromtimestamp deprecation warning ignored | 415 passed, 0 failed, exit 0, 2.250 s | 401 passed, 14 failed, exit 1, 2.187 s |
+
+Every primary failure reported the Python 3.12 utcfromtimestamp deprecation warning. All 14 remaining diagnostic failures were naive-versus-UTC-aware datetime assertions. There were no test errors or skips in any of the upstream runs. The Docker-enabled CodeDNA X suite also passed 15 tests and skipped the opt-in Ollama test. Raw results are retained under .codedna/itsdangerous-pytest-312.json and .codedna/itsdangerous-pytest-312-diagnostic.json. See [the cited report](docs/itsdangerous-issue-150-investigation.md) for image provenance, settings, and reproduction commands.

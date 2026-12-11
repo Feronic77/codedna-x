@@ -32,7 +32,7 @@ class TimestampProbe(unittest.TestCase):
 """
 
 
-def main():
+def main(*, downstream_runner=None):
     store = Store(os.getenv("CODEDNA_STATE", ".codedna"))
     item = next((item for item in store.list() if item["name"] == "itsdangerous"), None)
     if item is None:
@@ -59,6 +59,8 @@ def main():
         assert (
             "if age < 0:" in timed and "return datetime.utcfromtimestamp(ts)" in timed
         )
+        if downstream_runner:
+            return downstream_runner(lab, head, alternative)
         return paired(lab, head, alternative, probe=PROBE)
 
     resolved = experiment(
@@ -69,14 +71,23 @@ def main():
         omit_merge=True,
         resolutions={BASELINE: {"CHANGES.rst": resolved_changelog}},
     )
+    assert out(repo, "show-ref") == before
+    resolved.pop("original_graph", None)
+    resolved.pop("alternative_graph", None)
+    if downstream_runner:
+        print(
+            json.dumps(
+                {"citation": hit, "resolved_descendant_replay": resolved}, indent=2
+            )
+        )
+        assert resolved["status"] == "Reconstructed"
+        return
     at_merge = experiment(
         repo, OMITTED, OMITTED, partial(paired, probe=PROBE), omit_merge=True
     )
     assert out(repo, "show-ref") == before
     report.pop("original_graph", None)
     report.pop("alternative_graph", None)
-    resolved.pop("original_graph", None)
-    resolved.pop("alternative_graph", None)
     at_merge.pop("original_graph", None)
     at_merge.pop("alternative_graph", None)
     print(
