@@ -388,6 +388,126 @@ async function loadReports(selected=''){
         .map(row=>new Option(new Date(row.created_at).toLocaleString()+' · '+row.mode+' · '+row.id.slice(0,8),row.id)));
     if([...claimReport.options].some(option=>option.value===previous))claimReport.value=previous;
 }
+function conflictBlocks(draft){
+    const markers=/^(<{7,}|\|{7,}|={7,}|>{7,})(?:[ \t][^\n]*)?(?:\n|$)/gm;
+    const blocks=[];
+    let block;
+    for(const marker of draft.matchAll(markers)){
+        const [,line]=marker;
+        const end=marker.index+marker[0].length;
+        if(line[0]==='<'){
+            if(block)return [];
+            block={start:marker.index,replayStart:end,width:line.length};
+        }else if(block && line.length===block.width){
+            if(line[0]==='|' && block.replayEnd===undefined){
+                block.replayEnd=marker.index;
+            }else if(line[0]==='=' && block.incomingStart===undefined){
+                block.replayEnd??=marker.index;
+                block.incomingStart=end;
+            }else if(line[0]==='>' && block.incomingStart!==undefined){
+                blocks.push({
+                    start:block.start,end,
+                    replay:draft.slice(block.replayStart,block.replayEnd),
+                    incoming:draft.slice(block.incomingStart,marker.index),
+                });
+                block=undefined;
+            }else{
+                return [];
+            }
+        }
+    }
+    return block ? [] : blocks;
+}
+function conflictEditor(file, form){
+    const group=document.createElement('fieldset');
+    group.className='conflict-file';
+    const legend=document.createElement('legend');
+    legend.textContent=file.path;
+    group.append(legend);
+    form.append(group);
+    const draft=file.draft.replaceAll('\r\n','\n');
+    const blocks=conflictBlocks(draft);
+    const full=document.createElement('textarea');
+    full.rows=14;
+    full.wrap='off';
+    full.spellcheck=false;
+    full.setAttribute('aria-label','Full file '+file.path);
+    if(!blocks.length){
+        full.value=draft;
+        const help=document.createElement('p');
+        help.textContent='Edit the complete file and remove any Git conflict markers before retrying.';
+        group.append(help,full);
+        return ()=>full.value;
+    }
+    const cards=document.createElement('div');
+    const choices=blocks.map((block,index)=>{
+        const card=document.createElement('fieldset');
+        const heading=document.createElement('legend');
+        heading.textContent='Block '+(index+1)+' · line '+draft.slice(0,block.start).split('\n').length;
+        const sides=document.createElement('div');
+        sides.className='conflict-sides';
+        const label=document.createElement('label');
+        label.textContent='Resolution for block '+(index+1);
+        const edit=document.createElement('textarea');
+        edit.rows=6;
+        edit.spellcheck=false;
+        label.append(edit);
+        const status=document.createElement('p');
+        status.textContent='Choose a side or enter your own resolution.';
+        let decided=false;
+        const mark=message=>{decided=true;status.textContent=message};
+        for(const [name,content] of [['Replay',block.replay],['Incoming',block.incoming]]){
+            const side=document.createElement('div');
+            const title=document.createElement('h5');
+            title.textContent=name;
+            const code=document.createElement('pre');
+            code.textContent=content||'(empty)';
+            const select=document.createElement('button');
+            select.type='button';
+            select.textContent='Use '+name.toLowerCase();
+            select.onclick=()=>{edit.value=content;mark(name+' selected')};
+            side.append(title,code,select);
+            sides.append(side);
+        }
+        const empty=document.createElement('button');
+        empty.type='button';
+        empty.textContent='Remove block content';
+        empty.onclick=()=>{edit.value='';mark('Empty resolution selected')};
+        edit.oninput=()=>mark('Custom resolution');
+        card.append(heading,sides,label,empty,status);
+        cards.append(card);
+        return {edit,decided:()=>decided};
+    });
+    const compose=requireAll=>{
+        let cursor=0;
+        let result='';
+        for(const [index,block] of blocks.entries()){
+            const choice=choices[index];
+            if(requireAll && !choice.decided()){
+                choice.edit.focus();
+                throw Error('Resolve block '+(index+1)+' in '+file.path+'.');
+            }
+            const content=choice.edit.value;
+            const terminator=content && !content.endsWith('\n') && block.end<draft.length?'\n':'';
+            result+=draft.slice(cursor,block.start)+(choice.decided()?content+terminator:draft.slice(block.start,block.end));
+            cursor=block.end;
+        }
+        return result+draft.slice(cursor);
+    };
+    const advanced=document.createElement('button');
+    advanced.type='button';
+    advanced.textContent='Edit full file';
+    full.hidden=true;
+    advanced.onclick=()=>{
+        full.value=compose(false);
+        cards.hidden=true;
+        advanced.hidden=true;
+        full.hidden=false;
+        full.focus();
+    };
+    group.append(cards,advanced,full);
+    return ()=>full.hidden ? compose(true) : full.value;
+}
 function renderConflict(report, panel){
     const heading=document.createElement('h4');
     heading.textContent='Resolve replay conflict';
@@ -401,34 +521,10 @@ function renderConflict(report, panel){
         return;
     }
     const help=document.createElement('p');
-    help.textContent='Edit each merged draft. The upper block shows the replay so far, and the lower block shows the incoming change. Keep the lines you want, remove the Git marker lines, then retry with the saved settings.';
+    help.textContent='Compare the replay so far with the incoming change. Choose or edit a resolution for each block, then retry with the saved settings.';
     const form=document.createElement('form');
     form.className='conflict-editor';
-    const editors=report.conflict_files.map(file=>{
-        const label=document.createElement('label');
-        label.textContent=file.path;
-        const input=document.createElement('textarea');
-        input.rows=14;
-        input.wrap='off';
-        input.spellcheck=false;
-        input.value=file.draft;
-        label.append(input);
-        const jump=document.createElement('button');
-        jump.type='button';
-        jump.textContent='Jump to next conflict in '+file.path;
-        jump.onclick=()=>{
-            const match=/^<{7,}(?:[ \t]|$)/gm;
-            match.lastIndex=input.selectionEnd;
-            const next=match.exec(input.value) || /^<{7,}(?:[ \t]|$)/m.exec(input.value);
-            if(!next)return;
-            input.focus();
-            input.setSelectionRange(next.index,next.index+next[0].length);
-            const line=input.value.slice(0,next.index).split('\n').length;
-            input.scrollTop=Math.max(0,line-3)*parseFloat(getComputedStyle(input).lineHeight);
-        };
-        form.append(label,jump);
-        return [file,input];
-    });
+    const editors=report.conflict_files.map(file=>[file,conflictEditor(file,form)]);
     const retry=document.createElement('button');
     retry.textContent='Apply resolutions and retry';
     const error=document.createElement('div');
@@ -437,10 +533,17 @@ function renderConflict(report, panel){
     form.onsubmit=event=>{
         event.preventDefault();
         error.textContent='';
+        let files;
+        try{
+            files=Object.fromEntries(editors.map(([file,read])=>{
+                const text=read();
+                return [file.path,file.draft.includes('\r\n')?text.replaceAll('\n','\r\n'):text];
+            }));
+        }catch(failure){
+            error.textContent=failure.message;
+            return;
+        }
         busy(async()=>{
-            const files=Object.fromEntries(editors.map(([file,input])=>[
-                file.path,file.draft.includes('\r\n')?input.value.replaceAll('\n','\r\n'):input.value
-            ]));
             try{
                 const result=await api(route()+'/experiments/'+report.id+'/resolve',{files});
                 await loadReports(result.report_id);

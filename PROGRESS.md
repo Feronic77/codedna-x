@@ -305,3 +305,20 @@ The guided retry reran both isolated Docker containers with the same [upstream s
 | Guided replay without PR #3769 | 1,963 | 6 | 0 | 25 | 1 | 6.922 s |
 
 All six failures were in Click's [upstream progress-bar regression test](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests/test_termui.py#L111). Dashboard report `1e6eb4674c924073961c58e97698f2f0` links back to the conflict attempt. Verified the dashboard table and downloaded matching JSON to `.codedna/click-guided-report.json`. The Docker-enabled project suite passed 33 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff, JavaScript syntax and diff checks passed.
+
+## Side-by-side conflict blocks · Click · 2026-12-11
+
+Saved conflict reports now show the replay and incoming text side by side for each parsed block. The operator can choose a side, remove the block contents, or edit the replacement. The dashboard blocks unresolved submissions and assembles the replacement file while retaining surrounding text. On a narrow screen the two sides stack. The full-file editor remains available for overrides and drafts without a recognized marker structure. The retry API and sandbox settings are unchanged.
+
+Node checks covered multiple conflict blocks, empty sides, diff3 markers, custom marker widths, and malformed drafts. The Docker-enabled CodeDNA X suite passed 33 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff, JavaScript syntax and diff checks passed.
+
+In Edge, reopened Click conflict report `e0198a44aaa24db28f8f9225884bdbb5` at downstream merge `fc5c7f45da0a4443f60ba2d322fe4bf829977739`. Verified the two-column desktop layout, stacked narrow layout, both side choices, and the unresolved-block guard. Selected the incoming block, edited out only the four lines from [PR #3769](https://github.com/pallets/click/pull/3769), and kept the later pager entry. Submitting the block reconstructed tree `55dc5a5799afe6c3084ba4a71b418c2f8e57dad1`. The imported repository's byte-level fingerprint was unchanged.
+
+The retry reran the same [pinned upstream pytest suite](https://github.com/pallets/click/tree/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests) in isolated Docker containers using image `sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0df6bb043e4764b065a8f37`.
+
+| Snapshot | Passed | Failed | Errors | Skipped | Exit | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 1,969 | 0 | 0 | 25 | 0 | 6.891 s |
+| Block-resolved replay without PR #3769 | 1,963 | 6 | 0 | 25 | 1 | 6.500 s |
+
+All six failures were in the [progress-bar regression test](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests/test_termui.py#L111). The dashboard saved report `5a4786cb949b4a599e17d637550e23e2`. Verified the result table and downloaded matching JSON to `.codedna/click-side-by-side-report.json`.
