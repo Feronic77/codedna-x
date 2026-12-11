@@ -7,8 +7,14 @@
 <article>
 <h2>Counterfactual laboratory</h2>
 <p>Use the revision selected above as the commit to omit or apply earlier.</p>
-<label>Intervention <select id="intervention"><option value="omit">Omit commit</option><option value="earlier">Apply fix earlier</option></select></label>
+<label>Intervention <select id="intervention"><option value="omit">Omit commit</option><option value="earlier">Apply fix earlier</option><option value="retain">Retain previous function implementation</option></select></label>
 <label id="apply-after-field" hidden>Apply after commit SHA <input id="apply-after" placeholder="Full SHA of a commit before the fix"></label>
+<fieldset id="retain-fields" hidden>
+<legend>Previous implementation</legend>
+<label>Previous revision SHA <input id="previous-revision"></label>
+<label>Python file path <input id="function-path" placeholder="src/package/module.py"></label>
+<label>Qualified function name <input id="function-symbol" placeholder="ClassName.method or function"></label>
+</fieldset>
 <label>Baseline revision <select id="baseline"></select></label>
 <label>Test runner <select id="runner"><option value="">Replay only</option><option value="unittest">unittest</option><option value="pytest">pytest</option></select></label>
 <details>

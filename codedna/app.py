@@ -14,6 +14,7 @@ from .analysis import revision, snapshot, timeline
 from .github_evidence import lookup
 from .pytest_runner import run_upstream
 from .replay import experiment
+from .retain import retain_function
 from .retrieve import ask
 from .sandbox import paired
 from .store import Store
@@ -56,8 +57,15 @@ class Question(BaseModel):
     hybrid: bool = True
 
 
+class PreviousFunction(BaseModel):
+    revision: str = Field(pattern="^[0-9a-f]{40}$")
+    path: str = Field(max_length=1024)
+    symbol: str = Field(max_length=256)
+
+
 class Intervention(BaseModel):
-    omit: str = Field(pattern="^[0-9a-f]{40}$")
+    omit: str | None = Field(default=None, pattern="^[0-9a-f]{40}$")
+    retain: PreviousFunction | None = None
     tests: bool = False
     baseline: str | None = None
     apply_after: str | None = None
@@ -104,12 +112,40 @@ def run(key: str, body: Intervention):
     store = registry()
     repo, head = store.resolve(key)
     baseline = revision(repo, head, body.baseline)
-    if body.apply_after is not None:
+    if body.retain:
+        if (
+            body.omit
+            or body.apply_after is not None
+            or body.omit_merge
+            or body.resolutions
+            or body.issue
+        ):
+            raise ValueError(
+                "Function retention cannot be combined with commit replay options"
+            )
+    elif body.omit is None:
+        raise ValueError("Select a commit to omit or apply earlier")
+    elif body.apply_after is not None:
         revision(repo, head, body.omit)
     if body.suite_commit and body.runner != "pytest":
         raise ValueError("A separate suite revision requires the pytest runner")
     suite = revision(repo, head, body.suite_commit) if body.suite_commit else None
     mode = body.runner or ("unittest" if body.tests else "replay")
+    runner = {
+        "pytest": partial(run_upstream, suite_commit=suite),
+        "unittest": paired,
+    }.get(mode)
+    if body.retain:
+        result = retain_function(
+            repo,
+            baseline,
+            body.retain.revision,
+            body.retain.path,
+            body.retain.symbol,
+            runner,
+        )
+        saved = store.save_report(key, mode, result)
+        return {**result, "report_id": saved["id"]}
     replacements = {
         commit: {path: text.encode() for path, text in paths.items()}
         for commit, paths in body.resolutions.items()
@@ -145,9 +181,7 @@ def run(key: str, body: Intervention):
         repo,
         baseline,
         body.omit,
-        {"pytest": partial(run_upstream, suite_commit=suite), "unittest": paired}.get(
-            mode
-        ),
+        runner,
         omit_merge=body.omit_merge,
         resolutions=replacements,
         apply_after=body.apply_after,

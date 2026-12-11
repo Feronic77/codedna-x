@@ -9,7 +9,7 @@ async function historyView(){
         el(id).replaceChildren(...rows.map(x=>new Option(x.commit.slice(0,9)+' · '+x.message,x.commit)));
     }
     el('report').replaceChildren();
-    for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha','apply-after','suite-commit'])el(id).value='';
+    for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha','apply-after','suite-commit','previous-revision','function-path','function-symbol'])el(id).value='';
     el('omit-merge').checked=false;
     await graph();
     await loadReports();
@@ -78,10 +78,23 @@ function renderReport(report){
     const heading=document.createElement('h3');
     heading.textContent=report.status+' · '+report.mode;
     const provenance=document.createElement('p');
-    provenance.textContent='Baseline '+report.baseline.slice(0,12)+(report.intervention==='apply_earlier'
+    provenance.textContent='Baseline '+report.baseline.slice(0,12)+(report.function
+        ?' · Retained '+report.function.symbol+' from '+report.function.previous.commit.slice(0,12)
+        :report.intervention==='apply_earlier'
         ?' · Fix '+report.fix.slice(0,12)+' applied after '+report.apply_after.slice(0,12)
         :' · Omitted '+report.omitted.slice(0,12));
     panel.append(heading,provenance);
+    if(report.function){
+        const sources=document.createElement('p');
+        const {baseline,previous,path}=report.function;
+        sources.append(path+' · ');
+        for(const [label,source] of [['Baseline definition',baseline],['Earlier definition',previous]]){
+            const text=label+' (line '+source.line+')';
+            if(label==='Earlier definition')sources.append(' · ');
+            sources.append(source.url?citationLink(source.url,text):text);
+        }
+        panel.append(sources);
+    }
     if(report.citation){
         const evidence=document.createElement('p');
         const {citation}=report;
@@ -143,16 +156,23 @@ el('saved-reports').onchange=()=>{
 el('run').onclick=()=>{
     if(!el('repo').value)return;
     busy(async()=>{
-        const query={omit:el('experiment-omit-sha').value.trim()||el('rev').value,
-            baseline:el('experiment-baseline-sha').value.trim()||el('baseline').value,
-            runner:el('runner').value||null,omit_merge:el('omit-merge').checked};
+        const query={baseline:el('experiment-baseline-sha').value.trim()||el('baseline').value,
+            runner:el('runner').value||null};
+        if(el('intervention').value==='retain'){
+            query.retain={revision:el('previous-revision').value.trim(),
+                path:el('function-path').value.trim(),symbol:el('function-symbol').value.trim()};
+            if(Object.values(query.retain).some(value=>!value))throw Error('Enter the earlier revision, Python file, and function name.');
+        }else{
+            query.omit=el('experiment-omit-sha').value.trim()||el('rev').value;
+            query.omit_merge=el('omit-merge').checked;
+            if(el('experiment-issue').value)query.issue=Number(el('experiment-issue').value);
+            if(el('resolutions').value.trim())query.resolutions=JSON.parse(el('resolutions').value);
+        }
         if(el('intervention').value==='earlier'){
             query.apply_after=el('apply-after').value.trim();
             if(!query.apply_after)throw Error('Enter the commit SHA to apply the fix after.');
         }
         if(el('suite-commit').value.trim())query.suite_commit=el('suite-commit').value.trim();
-        if(el('experiment-issue').value)query.issue=Number(el('experiment-issue').value);
-        if(el('resolutions').value.trim())query.resolutions=JSON.parse(el('resolutions').value);
         const result=await api(route()+'/experiments',query);
         await loadReports(result.report_id);
         renderReport(await api(route()+'/experiments/'+result.report_id));
@@ -160,5 +180,6 @@ el('run').onclick=()=>{
 };
 el('intervention').onchange=()=>{
     el('apply-after-field').hidden=el('intervention').value!=='earlier';
+    el('retain-fields').hidden=el('intervention').value!=='retain';
 };
 busy(repos);

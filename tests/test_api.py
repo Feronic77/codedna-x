@@ -46,3 +46,12 @@ def test_workflow(history, tmp_path, monkeypatch):  # noqa: F811
     assert saved["mode"] == "pytest"
     assert saved["baseline"] == ids[1]
     assert saved["tests"]["status"] == "Unavailable"
+
+    retained = c.post(
+        route + "/experiments",
+        json={"retain": {"revision": ids[0], "path": "price.py", "symbol": "total"}},
+    ).json()
+    saved = restored.get(f"{route}/experiments/{retained['report_id']}").json()
+    assert saved["intervention"] == "retain_function"
+    assert saved["changed"] == ["price.py"]
+    assert saved["function"]["previous"]["commit"] == ids[0]

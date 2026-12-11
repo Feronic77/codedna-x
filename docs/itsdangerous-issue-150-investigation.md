@@ -72,3 +72,16 @@ The second intervention applied [PR #151's merge delta](https://github.com/palle
 | Fix applied early | 414 | 0 | 0 | 2.219 s |
 
 Both ran with zero skips and zero errors in the same isolated pytest image documented above. All 97 primary failures reported the Python 3.12 utcfromtimestamp deprecation warning. In a diagnostic pair suppressing just that warning, the original still failed 14 datetime assertions while the early fix passed all 414. The reconstructed tree 288fceb1735cf3154d363263954e08bfc87e220a matched the actual fix tree. At this comparison boundary there were no intervening descendants to replay. A separate reconstruction through [the next downstream revision](https://github.com/pallets/itsdangerous/commit/c30678d19e37011890e2374cca04f7789e101793) skipped the fix at its original position, replayed that following commit, and reproduced the actual downstream tree 6b06abf80ebba42818eeeaaca9d9d59ecdf602f9. The paired results above measure the earlier boundary.
+
+### Retaining the previous function body
+
+At downstream revision c30678d19e37011890e2374cca04f7789e101793, retained the earlier body of TimestampSigner.timestamp_to_datetime from 3703fbdedd13b2630dd9be75a3638408c193765d. Only src/itsdangerous/timed.py changed. The baseline definition header and surrounding code were preserved, including the negative-age guard. The alternative tree was 70188c471e36360f821358da794d9ad6f2e3476d and the replacement file blob was a334b640d2b6364b66fe29e0cf1fb6d98ce8b1a7. [Baseline function](https://github.com/pallets/itsdangerous/blob/c30678d19e37011890e2374cca04f7789e101793/src/itsdangerous/timed.py#L30) · [Earlier function](https://github.com/pallets/itsdangerous/blob/3703fbdedd13b2630dd9be75a3638408c193765d/src/itsdangerous/timed.py#L29)
+
+| Configuration | Original passed / failed | Retained body passed / failed |
+| --- | ---: | ---: |
+| Upstream warning policy | 415 / 0 | 319 / 96 |
+| Diagnostic with only the utcfromtimestamp warning ignored | 415 / 0 | 403 / 12 |
+
+Both sides ran the same 415 upstream cases (tree f24ab812ce8bb5f94965fe67b405c2618b553247) in separate isolated containers using the same pytest image as the previous comparison. There were zero errors and zero skips. The primary original exited 0 in 2.282 s and the alternative exited 1 in 2.797 s. All 96 primary failures were deprecation warnings. The diagnostic replay had 12 assertion failures. This comparison isolates the old method body and gives a narrower result than omitting the entire PR.
+
+Dashboard report 0ff74e13f4aa46578e44461b1533206a was saved, reopened in Edge and downloaded as JSON. Imported refs were checked in the diagnostic rerun and remained unchanged.

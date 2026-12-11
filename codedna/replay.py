@@ -1,8 +1,37 @@
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .analysis import revision, snapshot
 from .store import git, out
+
+
+@contextmanager
+def isolated_repo(repo):
+    with TemporaryDirectory() as tmp:
+        lab = Path(tmp)
+        git(lab, "init", "--bare", "--template=")
+        (lab / "objects/info/alternates").write_text(
+            (repo.resolve() / "objects").as_posix() + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        yield lab
+
+
+def complete_experiment(lab, head, current, report, runner):
+    changed = git(lab, "diff", "--name-only", "-z", head, current).stdout
+    report.update(
+        status="Reconstructed",
+        alternative=current,
+        alternative_tree=out(lab, "rev-parse", current + "^{tree}"),
+        changed=[p.decode("utf-8", "replace") for p in changed.split(b"\0") if p],
+        original_graph=snapshot(lab, head),
+        alternative_graph=snapshot(lab, current),
+    )
+    if runner:
+        report["tests"] = runner(lab, head, current)
+    return report
 
 
 def experiment(
@@ -65,14 +94,7 @@ def experiment(
         report["omission_base"] = parents[0]
     elif apply_after is None and len(parents) != 1:
         return dict(report, status="Unsupported history")
-    with TemporaryDirectory() as tmp:
-        lab = Path(tmp)
-        git(lab, "init", "--bare", "--template=")
-        (lab / "objects/info/alternates").write_text(
-            (repo.resolve() / "objects").as_posix() + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+    with isolated_repo(repo) as lab:
         current = base
         for original, parent, action in steps:
             result = git(
@@ -127,15 +149,4 @@ def experiment(
             if resolved:
                 entry["resolutions"] = resolved
             report["replay"].append(entry)
-        changed = git(lab, "diff", "--name-only", "-z", head, current).stdout
-        report.update(
-            status="Reconstructed",
-            alternative=current,
-            alternative_tree=out(lab, "rev-parse", current + "^{tree}"),
-            changed=[p.decode("utf-8", "replace") for p in changed.split(b"\0") if p],
-            original_graph=snapshot(lab, head),
-            alternative_graph=snapshot(lab, current),
-        )
-        if runner:
-            report["tests"] = runner(lab, head, current)
-        return report
+        return complete_experiment(lab, head, current, report, runner)
