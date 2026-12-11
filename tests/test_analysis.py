@@ -2,6 +2,7 @@ from test_store import history  # noqa: F401
 
 from codedna.analysis import revision, snapshot, timeline
 from codedna.debt import analyze_debt
+from codedna.risk import assess_risk
 from codedna.store import git, out
 
 
@@ -41,3 +42,23 @@ def test_debt_measures_only_selected_history_and_traces_cycles(history):  # noqa
     assert early["commits_examined"] == 1
     assert early["modules"][0]["churn"] == 2
     assert early["inferred_impact"] == []
+
+
+def test_risk_uses_scoped_history_and_static_test_links(history):  # noqa: F811
+    repo, commits = history
+    (repo / "tests").mkdir()
+    (repo / "tests/test_price.py").write_text("from price import total\n")
+    git(repo, "add", "tests/test_price.py")
+    git(repo, "commit", "-m", "Add price tests")
+    head = out(repo, "rev-parse", "HEAD")
+    current = assess_risk(repo, head)
+    price = next(m for m in current["modules"] if m["path"] == "price.py")
+    branch, churn, dependencies, possible_fixes, tests = price["drivers"]
+    assert (branch["value"], churn["value"], dependencies["value"]) == (0, 4, 1)
+    assert [item["commit"] for item in possible_fixes["evidence"]] == [commits[1]]
+    assert tests["evidence"] == [{"path": "tests/test_price.py", "line": 1}]
+    assert price["score"] == round(sum(d["points"] for d in price["drivers"]), 2)
+
+    earlier = assess_risk(repo, commits[0])["modules"][0]
+    assert earlier["drivers"][3]["value"] == 0
+    assert earlier["drivers"][4]["value"] is None

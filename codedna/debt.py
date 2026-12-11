@@ -12,11 +12,11 @@ WINDOW = 30
 MAX_HOPS = 3
 
 
-def _churn(repo, revision):
+def churn_history(repo, revision, window=WINDOW):
     records = git(
         repo,
         "log",
-        f"-{WINDOW}",
+        f"-{window}",
         "--first-parent",
         "--diff-merges=first-parent",
         "--root",
@@ -64,9 +64,9 @@ def _impact(reverse, focus):
     return result
 
 
-def analyze_debt(repo, revision, focus=None):
-    graph = snapshot(repo, revision)
-    commits, history = _churn(repo, revision)
+def analyze_debt(repo, revision, focus=None, *, graph=None):
+    graph = snapshot(repo, revision) if graph is None else graph
+    commits, history = churn_history(repo, revision)
     origin = git(repo, "config", "--local", "--get", "remote.origin.url", check=False)
     remote = REMOTE.fullmatch(origin.stdout.decode("utf-8", "replace").strip())
     root = "https://github.com/" + "/".join(remote.groups()) if remote else None

@@ -19,6 +19,7 @@ from .pytest_runner import run_upstream
 from .replay import experiment
 from .retain import retain_function
 from .retrieve import ask
+from .risk import assess_risk
 from .sandbox import paired
 from .store import Store, git
 
@@ -105,6 +106,16 @@ def graph(key: str, commit: str | None = None):
 def debt(key: str, commit: str | None = None, focus: str | None = None):
     repo, head = registry().resolve(key)
     return analyze_debt(repo, revision(repo, head, commit), focus)
+
+
+@app.get("/api/repositories/{key}/risk")
+def risk(key: str, commit: str | None = None):
+    store = registry()
+    repo, head = store.resolve(key)
+    selected = revision(repo, head, commit)
+    report = assess_risk(repo, selected)
+    report["test_runs"] = store.pytest_baselines(key, selected)
+    return report
 
 
 @app.post("/api/repositories/{key}/ask")

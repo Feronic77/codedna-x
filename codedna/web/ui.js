@@ -11,10 +11,11 @@ async function historyView(){
     el('report').replaceChildren();
     for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha','apply-after','suite-commit','previous-revision','function-path','function-symbol'])el(id).value='';
     el('omit-merge').checked=false;
+    el('risk-revision').value='';
     await graph();
     await loadReports();
 }
-async function graph(){for(const id of ['network','detail','evidence','decision-evidence','debt-results'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
+async function graph(){for(const id of ['network','detail','evidence','decision-evidence','debt-results','risk-results'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
 el('importer').onsubmit=e=>{e.preventDefault();busy(async()=>repos((await api('/api/repositories',{source:el('source').value.trim()})).id))};
 el('repo').onchange=()=>busy(historyView);el('rev').onchange=()=>busy(graph);
 function citationLink(url,text){
@@ -135,6 +136,71 @@ async function loadDebt(focus){
 }
 el('analyze-debt').onclick=()=>{
     if(el('repo').value)busy(()=>loadDebt());
+};
+function renderRisk(result){
+    const panel=el('risk-results');
+    panel.replaceChildren();
+    const summary=document.createElement('p');
+    summary.textContent='Heuristic score out of 100 · '+result.churn_commits+' churn commits · '
+        +result.defect_commits+' commits scanned for defect hints · '+result.indexed_test_files+' indexed test files';
+    panel.append(summary);
+    if(result.skipped.length){
+        const skipped=document.createElement('p');
+        skipped.textContent=result.skipped.length+' Python files were skipped during parsing.';
+        panel.append(skipped);
+    }
+    for(const run of result.test_runs){
+        const test=document.createElement('p');
+        const button=document.createElement('button');
+        button.textContent='Saved baseline pytest: '+run.counts.tests+' cases, '+run.counts.failures
+            +' failures, '+run.counts.errors+' errors, '+run.counts.skipped+' skipped';
+        button.onclick=()=>busy(async()=>{
+            await loadReports(run.report_id);
+            renderReport(await api(route()+'/experiments/'+run.report_id));
+            el('report').scrollIntoView();
+        });
+        test.append(button);
+        panel.append(test);
+    }
+    if(!result.test_runs.length){
+        const test=document.createElement('p');
+        test.textContent='No saved pytest run with this revision as both source and suite.';
+        panel.append(test);
+    }
+    const note=document.createElement('p');
+    note.textContent='Commit subjects suggest possible fixes. Test imports indicate static links. Both are proxies.';
+    panel.append(note);
+    for(const module of result.modules){
+        const details=document.createElement('details');
+        const title=document.createElement('summary');
+        title.textContent=module.path+' · '+module.score+'/100';
+        details.append(title);
+        if(module.url)details.append(citationLink(module.url,'View source at selected revision'));
+        const list=document.createElement('ul');
+        for(const driver of module.drivers){
+            const li=document.createElement('li');
+            li.textContent=driver.label+': '+(driver.value===null?'Unavailable':driver.value
+                +' · '+driver.points+' of '+driver.weight+' points'+(driver.cap?' (cap '+driver.cap+')':''));
+            const sources=document.createElement('ul');
+            for(const event of driver.evidence){
+                const item=document.createElement('li');
+                const label=event.commit?event.commit.slice(0,12)+(event.subject?' · '+event.subject
+                    :' (+'+event.added+'/−'+event.removed+')'):event.path+':'+event.line;
+                item.append(event.url?citationLink(event.url,label):label);
+                sources.append(item);
+            }
+            if(sources.childNodes.length)li.append(sources);
+            list.append(li);
+        }
+        details.append(list);
+        panel.append(details);
+    }
+}
+el('analyze-risk').onclick=()=>{
+    if(el('repo').value){
+        const q=new URLSearchParams({commit:el('risk-revision').value.trim()||el('rev').value});
+        busy(async()=>renderRisk(await api(route()+'/risk?'+q)));
+    }
 };
 function renderDecision(result){
     const panel=el('decision-evidence');

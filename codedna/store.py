@@ -207,3 +207,20 @@ class Store:
                 {"id": report, "baseline": baseline, "mode": mode, "status": status}
                 for report, baseline, mode, status in rows
             ]
+
+    def pytest_baselines(self, key, sha):
+        with self.db() as db:
+            rows = db.execute(
+                "SELECT id, json_extract(body, '$.tests.baseline.counts'),"
+                " json_extract(body, '$.tests.baseline.exit_code') FROM experiment_reports"
+                " WHERE repository_id=? AND json_extract(body, '$.baseline')=?"
+                " AND json_extract(body, '$.tests.suite_commit')=?"
+                " AND json_extract(body, '$.mode')='pytest'"
+                " AND json_type(body, '$.tests.baseline.counts')='object'"
+                " ORDER BY rowid DESC LIMIT 5",
+                (key, sha, sha),
+            )
+            return [
+                {"report_id": report, "counts": json.loads(counts), "exit_code": code}
+                for report, counts, code in rows
+            ]

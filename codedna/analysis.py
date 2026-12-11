@@ -54,7 +54,7 @@ def files(repo, commit):
             yield path.decode("utf-8", "replace"), oid.decode(), int(size)
 
 
-def snapshot(repo, commit):
+def snapshot(repo, commit, *, src_layout=False):
     nodes, imports, warnings = [], [], []
     for path, oid, size in files(repo, commit):
         if not path.endswith(".py"):
@@ -100,6 +100,15 @@ def snapshot(repo, commit):
             }
         )
     modules = {n["module"]: n["path"] for n in nodes}
+    if src_layout:
+        modules = {
+            **{
+                name.removeprefix("src."): path
+                for name, path in modules.items()
+                if name.startswith("src.")
+            },
+            **modules,
+        }
     edges = []
     for source, target, line in imports:
         dest = modules.get(target) or modules.get(target.rpartition(".")[0])
