@@ -14,6 +14,8 @@ from .evidence import tokens
 from .store import git, out
 
 REMOTE = re.compile(r"https://github\.com/([\w-]+)/([\w.-]+?)(?:\.git)?/?", re.ASCII)
+REST_RECORD = re.compile(r"/repos/([\w-]+/[\w.-]+)/(?:issues|pulls)/[0-9]+", re.ASCII)
+REST_LIMIT = 1024 * 1024
 KIND = r"pull requests?|prs?|issues?"
 LOOKUP = re.compile(
     rf"(?:(?:what (?:is|was)|show(?: me)?|look up|summarize)\s+)?"
@@ -59,16 +61,64 @@ query($owner: String!, $repo: String!, $number: Int!) {
 """
 
 
+def _gh_rest(cli, endpoint):
+    try:
+        response = subprocess.run(
+            [cli, "api", "--hostname", "github.com", "--method", "GET", "--", endpoint],
+            capture_output=True,
+            check=True,
+            timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if len(response.stdout) > REST_LIMIT:
+        return None
+    try:
+        data = json.loads(response.stdout)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def _get(path, query=None):
-    url = "https://api.github.com" + path
-    if query:
-        url += "?" + urlencode(query)
+    endpoint = path + ("?" + urlencode(query) if query else "")
     req = Request(
-        url,
+        "https://api.github.com" + endpoint,
         headers={"Accept": "application/vnd.github+json", "User-Agent": "CodeDNA-X"},
     )
-    with urlopen(req, timeout=8) as response:
-        return json.loads(response.read(1024 * 1024))
+    try:
+        with urlopen(req, timeout=8) as response:
+            return json.loads(response.read(REST_LIMIT))
+    except HTTPError as error:
+        if error.code != 429 and not (
+            error.code == 403
+            and (
+                error.headers.get("X-RateLimit-Remaining") == "0"
+                or error.headers.get("Retry-After")
+            )
+        ):
+            raise
+        cli = shutil.which("gh")
+        if not cli:
+            raise
+        record = REST_RECORD.fullmatch(path)
+        if record:
+            repository = _gh_rest(cli, "/repos/" + record[1])
+            if (
+                not repository
+                or repository.get("visibility") != "public"
+                or repository.get("full_name", "").lower() != record[1].lower()
+            ):
+                raise
+        elif (
+            path != "/search/issues"
+            or "is:public" not in (query or {}).get("q", "").split()
+        ):
+            raise
+        result = _gh_rest(cli, endpoint)
+        if result is None:
+            raise
+        return result
 
 
 def _kind(label):
@@ -241,7 +291,9 @@ def lookup(repo, commit, query, historical):
             if not terms:
                 return result
             qualifier = "issue" if kind == "issue" else "pr"
-            criteria = f"repo:{slug} is:{qualifier} in:title,body " + " ".join(terms)
+            criteria = (
+                f"repo:{slug} is:public is:{qualifier} in:title,body " + " ".join(terms)
+            )
             if cutoff:
                 criteria += " created:<=" + cutoff.date().isoformat()
             candidates = _get("/search/issues", {"q": criteria, "per_page": 10})[

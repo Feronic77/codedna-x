@@ -263,3 +263,11 @@ To reproduce, build `codedna-itsdangerous-pytest:local` from `evaluation/itsdang
 The anonymous GitHub REST quota was exhausted during repeat verification. The local browser verification used the existing authenticated GitHub CLI for live REST reads limited to public Click issues and PRs. This kept the evidence source the same and required no changes to the application's authentication code.
 
 In Edge, verified all four citation links, opened the paired report from the answer, downloaded JSON with matching results, and reopened the saved report after reloading.
+
+## GitHub CLI REST rate-limit fallback · 2026-12-11
+
+Public GitHub REST requests now retry with the server's existing GitHub CLI login on HTTP 429 or a rate-limit HTTP 403. Direct lookups verify public repository visibility before retrying, and topic searches use a public-only qualifier. A missing CLI or failed retry preserves the normal evidence-unavailable behavior. The app delegates credential handling to the CLI and keeps the existing historical and citation checks.
+
+Verified against live GitHub. A request to the same Click PR endpoint using the app's anonymous headers returned HTTP 403 with `X-RateLimit-Remaining: 0`. In Edge, the standard app launched with `uv run uvicorn codedna.app:app` answered `Trace ProgressBar.render_finish to paired test results` at `fc5c7f45da0a4443f60ba2d322fe4bf829977739` without the temporary authentication wrapper. It cited the pinned function, issue #3571, PR #3769, and merge `150d1071d69c5cdad7de78590013ffe56cf9e3bb`. Opened the existing report `60cf9084e4f94baea7f60192d87f7f07` from the answer, downloaded matching JSON, and reopened it after a reload. The report still showed 1,969 original passes and six failures after reversing the fix. This milestone reran Q&A and checked the saved Docker measurements.
+
+The Docker-enabled CodeDNA X suite passed 31 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff and git diff --check passed.

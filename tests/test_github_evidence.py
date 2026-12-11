@@ -1,12 +1,57 @@
 from datetime import UTC, datetime
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
+import pytest
 from fastapi.testclient import TestClient
 from test_store import history  # noqa: F401
 
 from codedna import github_evidence
 from codedna.app import app
 from codedna.store import Store, git, out
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "visibility", "expected"),
+    [
+        (403, {"X-RateLimit-Remaining": "0"}, "public", True),
+        (403, {"Retry-After": "60"}, "public", True),
+        (429, {}, "public", True),
+        (403, {}, "public", False),
+        (404, {}, "public", False),
+        (429, {}, "private", False),
+        (429, {}, None, False),
+    ],
+)
+def test_rest_uses_gh_only_for_rate_limited_public_records(
+    monkeypatch, status, headers, visibility, expected
+):
+    path = "/repos/demo/example/pulls/1"
+    error = HTTPError("https://api.github.com" + path, status, "", headers, None)
+
+    def limited(*args, **kwargs):
+        raise error
+
+    calls = []
+
+    def gh_rest(cli, endpoint):
+        calls.append(endpoint)
+        if endpoint == "/repos/demo/example":
+            return {"visibility": visibility, "full_name": "demo/example"}
+        return {"number": 1}
+
+    monkeypatch.setattr(github_evidence, "urlopen", limited)
+    monkeypatch.setattr(github_evidence.shutil, "which", lambda _: "gh")
+    monkeypatch.setattr(github_evidence, "_gh_rest", gh_rest)
+    if expected:
+        assert github_evidence._get(path) == {"number": 1}
+        assert calls == ["/repos/demo/example", path]
+    else:
+        with pytest.raises(HTTPError) as raised:
+            github_evidence._get(path)
+        assert raised.value is error
+        assert path not in calls
+        if status in (403, 404):
+            assert calls == []
 
 
 def test_closure_uses_last_visible_event(history, monkeypatch):  # noqa: F811
@@ -77,7 +122,10 @@ def test_github_citations(history, tmp_path, monkeypatch):  # noqa: F811
 
     def upstream(path, query=None):
         if path == "/search/issues":
-            assert query["q"] == "repo:demo/example is:pr in:title,body billing totals"
+            assert (
+                query["q"]
+                == "repo:demo/example is:public is:pr in:title,body billing totals"
+            )
             return {"items": [pr, {**pr, "html_url": "https://example.org/pull/14"}]}
         if path.endswith("/pulls/13"):
             return {
