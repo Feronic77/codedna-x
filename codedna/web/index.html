@@ -6,8 +6,8 @@
 <article><h2>Repository assistant</h2><form id="ask"><input id="query" required aria-label="Question" placeholder="Which modules import pricing?"><button>Find evidence</button></form><div id="evidence"></div></article>
 <article>
 <h2>Counterfactual laboratory</h2>
-<p>Use the revision selected above as the commit to omit or apply earlier.</p>
-<label>Intervention <select id="intervention"><option value="omit">Omit commit</option><option value="earlier">Apply fix earlier</option><option value="retain">Retain previous function implementation</option></select></label>
+<p>Choose a historical change and a baseline for comparison.</p>
+<label>Intervention <select id="intervention"><option value="omit">Omit commit</option><option value="earlier">Apply fix earlier</option><option value="retain">Retain previous function implementation</option><option value="revert">Revert architectural decision</option></select></label>
 <label id="apply-after-field" hidden>Apply after commit SHA <input id="apply-after" placeholder="Full SHA of a commit before the fix"></label>
 <fieldset id="retain-fields" hidden>
 <legend>Previous implementation</legend>

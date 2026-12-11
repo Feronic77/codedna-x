@@ -53,6 +53,31 @@ def test_apply_fix_earlier(history, tmp_path):  # noqa: F811
     assert fingerprint(source) == before
 
 
+def test_revert_decision_preserves_later_changes(history, tmp_path):  # noqa: F811
+    source, (initial, decision, baseline) = history
+    store = Store(tmp_path / "state")
+    repo, head = store.resolve(store.ingest(str(source))["id"])
+    before = fingerprint(source)
+
+    def inspect(lab, original, alternative):
+        assert original == baseline
+        assert out(lab, "show", f"{alternative}:price.py") == out(
+            repo, "show", f"{initial}:price.py"
+        )
+        assert out(lab, "show", f"{alternative}:invoice.py") == out(
+            repo, "show", f"{baseline}:invoice.py"
+        )
+        assert out(lab, "rev-parse", alternative + "^") == baseline
+        return {"status": "Verified"}
+
+    report = experiment(repo, head, decision, inspect, revert_decision=True)
+    assert report["intervention"] == "revert_decision"
+    assert report["decision"]["parent"] == initial
+    assert report["changed"] == ["price.py"]
+    assert report["tests"]["status"] == "Verified"
+    assert fingerprint(source) == before
+
+
 def test_conflict(history, tmp_path):  # noqa: F811
     source, ids = history
     (source / "price.py").write_text("def total(n):\n    return n * 2\n")

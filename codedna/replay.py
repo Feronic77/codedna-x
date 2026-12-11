@@ -2,7 +2,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .analysis import revision, snapshot
+from .analysis import redact, revision, snapshot
 from .store import git, out
 
 
@@ -43,7 +43,12 @@ def experiment(
     omit_merge=False,
     resolutions=None,
     apply_after=None,
+    revert_decision=False,
 ):
+    if revert_decision and apply_after is not None:
+        raise ValueError(
+            "Decision reversal cannot be combined with applying a fix earlier"
+        )
     if apply_after is None:
         revision(repo, head, omit)
     else:
@@ -55,11 +60,23 @@ def experiment(
         "replay": [],
         "tests": {"status": "Not run"},
     }
-    if apply_after is None:
+    if apply_after is None and not revert_decision:
         report["omitted"] = omit
-    else:
+    elif not revert_decision:
         report.update(intervention="apply_earlier", fix=omit, apply_after=apply_after)
-    if apply_after is not None:
+    if revert_decision:
+        report.update(intervention="revert_decision", decision={"commit": omit})
+        if len(parents) not in (1, 2) or (len(parents) == 2 and not omit_merge):
+            return dict(report, status="Unsupported history")
+        if omit not in out(repo, "rev-list", "--first-parent", head).splitlines():
+            return dict(report, status="Unsupported history")
+        report["decision"].update(
+            parent=parents[0],
+            subject=redact(out(repo, "show", "-s", "--format=%s", omit)),
+        )
+        base = head
+        steps = [(omit, parents[0], "reverted_at_baseline")]
+    elif apply_after is not None:
         baseline_chain = out(repo, "rev-list", "--first-parent", head).splitlines()
         fix_chain = out(repo, "rev-list", "--first-parent", omit).splitlines()
         if (
@@ -88,24 +105,27 @@ def experiment(
             return dict(report, status="Unsupported history")
         steps = [(*row.split(), "replayed") for row in later]
         base = parents[0] if parents else None
-    if apply_after is None and len(parents) == 2 and omit_merge:
+    if apply_after is None and not revert_decision and len(parents) == 2 and omit_merge:
         if omit not in out(repo, "rev-list", "--first-parent", head).splitlines():
             return dict(report, status="Unsupported history")
         report["omission_base"] = parents[0]
-    elif apply_after is None and len(parents) != 1:
+    elif apply_after is None and not revert_decision and len(parents) != 1:
         return dict(report, status="Unsupported history")
     with isolated_repo(repo) as lab:
         current = base
         for original, parent, action in steps:
+            delta_base, delta_target = (
+                (original, parent) if revert_decision else (parent, original)
+            )
             result = git(
                 lab,
                 "merge-tree",
                 "--write-tree",
                 "--name-only",
                 "-z",
-                "--merge-base=" + parent,
+                "--merge-base=" + delta_base,
                 current,
-                original,
+                delta_target,
                 check=False,
             )
             parts = result.stdout.decode("utf-8", "replace").split("\0")
@@ -144,7 +164,7 @@ def experiment(
                 lab, "commit-tree", tree, "-p", current, "-m", "Replay " + original
             )
             entry = {"original": original, "alternative": current}
-            if apply_after is not None:
+            if apply_after is not None or revert_decision:
                 entry["action"] = action
             if resolved:
                 entry["resolutions"] = resolved

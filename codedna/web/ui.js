@@ -82,8 +82,14 @@ function renderReport(report){
         ?' · Retained '+report.function.symbol+' from '+report.function.previous.commit.slice(0,12)
         :report.intervention==='apply_earlier'
         ?' · Fix '+report.fix.slice(0,12)+' applied after '+report.apply_after.slice(0,12)
+        :report.decision?' · Reversed decision '+report.decision.commit.slice(0,12)
         :' · Omitted '+report.omitted.slice(0,12));
     panel.append(heading,provenance);
+    if(report.decision?.subject){
+        const decision=document.createElement('p');
+        decision.textContent=report.decision.subject;
+        panel.append(decision);
+    }
     if(report.function){
         const sources=document.createElement('p');
         const {baseline,previous,path}=report.function;
@@ -163,7 +169,9 @@ el('run').onclick=()=>{
                 path:el('function-path').value.trim(),symbol:el('function-symbol').value.trim()};
             if(Object.values(query.retain).some(value=>!value))throw Error('Enter the earlier revision, Python file, and function name.');
         }else{
-            query.omit=el('experiment-omit-sha').value.trim()||el('rev').value;
+            const selected=el('experiment-omit-sha').value.trim()||el('rev').value;
+            if(el('intervention').value==='revert')query.revert_decision=selected;
+            else query.omit=selected;
             query.omit_merge=el('omit-merge').checked;
             if(el('experiment-issue').value)query.issue=Number(el('experiment-issue').value);
             if(el('resolutions').value.trim())query.resolutions=JSON.parse(el('resolutions').value);

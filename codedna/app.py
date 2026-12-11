@@ -65,6 +65,7 @@ class PreviousFunction(BaseModel):
 
 class Intervention(BaseModel):
     omit: str | None = Field(default=None, pattern="^[0-9a-f]{40}$")
+    revert_decision: str | None = Field(default=None, pattern="^[0-9a-f]{40}$")
     retain: PreviousFunction | None = None
     tests: bool = False
     baseline: str | None = None
@@ -112,9 +113,12 @@ def run(key: str, body: Intervention):
     store = registry()
     repo, head = store.resolve(key)
     baseline = revision(repo, head, body.baseline)
+    selected = body.revert_decision or body.omit
+    if body.revert_decision and (body.omit or body.apply_after is not None):
+        raise ValueError("Select either a decision reversal or a commit replay")
     if body.retain:
         if (
-            body.omit
+            selected
             or body.apply_after is not None
             or body.omit_merge
             or body.resolutions
@@ -123,7 +127,7 @@ def run(key: str, body: Intervention):
             raise ValueError(
                 "Function retention cannot be combined with commit replay options"
             )
-    elif body.omit is None:
+    elif selected is None:
         raise ValueError("Select a commit to omit or apply earlier")
     elif body.apply_after is not None:
         revision(repo, head, body.omit)
@@ -171,7 +175,7 @@ def run(key: str, body: Intervention):
         hits = result["evidence"] if result else []
         if (
             not hits
-            or hits[0]["closing_pull_request"]["merge_commit"]["sha"] != body.omit
+            or hits[0]["closing_pull_request"]["merge_commit"]["sha"] != selected
         ):
             raise ValueError(
                 "The issue does not verify the selected commit at the evidence revision"
@@ -180,11 +184,12 @@ def run(key: str, body: Intervention):
     result = experiment(
         repo,
         baseline,
-        body.omit,
+        selected,
         runner,
         omit_merge=body.omit_merge,
         resolutions=replacements,
         apply_after=body.apply_after,
+        revert_decision=body.revert_decision is not None,
     )
     if citation:
         result["citation"] = citation

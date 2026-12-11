@@ -164,3 +164,18 @@ Added a function-body intervention to the experiment API and dashboard. It repla
 
 Verified on ItsDangerous downstream revision c30678d19e37011890e2374cca04f7789e101793, retaining TimestampSigner.timestamp_to_datetime from 3703fbdedd13b2630dd9be75a3638408c193765d. The alternative tree 70188c471e36360f821358da794d9ad6f2e3476d changed only src/itsdangerous/timed.py and kept the negative-age guard. Original: 415 passed, exit 0, 2.282 s. Retained body: 319 passed and 96 failed on deprecation warnings, exit 1, 2.797 s. A separate diagnostic run ignoring only that warning produced 415 passes for the original and 403 passes plus 12 assertion failures for the retained body. All four containers collected 415 cases with zero errors or skips. Saved report 0ff74e13f4aa46578e44461b1533206a reopened and downloaded in Edge. See [the cited investigation](docs/itsdangerous-issue-150-investigation.md).
 The Docker-enabled CodeDNA X suite passed 17 tests and skipped the opt-in Ollama test. Ruff, JavaScript syntax and git diff --check passed.
+
+## Revert an architectural decision · 2026-12-11
+
+Added inverse-delta experiments to the API and dashboard. The intervention creates a synthetic child of the selected baseline in an isolated repository, preserves changes outside the reversed delta, and reports conflicts for explicit resolution. Merges require the first-parent opt-in.
+
+Verified on ItsDangerous. [Issue #146](https://github.com/pallets/itsdangerous/issues/146) and [PR #152](https://github.com/pallets/itsdangerous/pull/152) document adopting the standard-library JSON backend in place of optional simplejson and deprecating the old JSON export. GitHub confirmed the closing merge 981ade6e73ff9ce420aa29143039de0aaccb9770. Its first parent was 542fad1e9627a402620453610b3e6923f879fd84. Reversed the decision at later baseline b11475aa0e1534f1fe7736d56140d81e872b1f5f. The initial conflict was CHANGES.rst. The resolution removed PR #152's two entries and kept the later [PR #153](https://github.com/pallets/itsdangerous/pull/153) JWS deprecation entry. The later JWS warning also remained in the reconstructed source. Resolution blob 6b0f3efdc75fc131df2f6901a062a61c140a57b6 yielded alternative tree 7c6e7975251d81acaabb5e8de06ad908b22f43cd. Imported refs were unchanged.
+
+| Paired upstream run | Passed | Failed | Errors / skips | Exit | Wall time |
+| --- | ---: | ---: | --- | ---: | ---: |
+| Original later baseline | 415 | 0 | 0 / 0 | 0 | 2.250 s |
+| Decision reversed | 415 | 0 | 0 / 0 | 0 | 2.282 s |
+
+Both used the same tests tree 5d2bbb7dae28a811ef0d9b7b3c63a0a03408f6c7 in separate isolated Docker containers. The local image sha256:3ec36a574aab7fc4fd1b357a04d7e3aa40286103dec5b7dae7b680e86e295541 included simplejson 3.19.3 for both runs. The upstream suite detected no regression. A separate focused Docker assertion confirmed the backend selection differed: the standard-library backend assertion passed on the original (exit 0) and failed on the restored simplejson backend (exit 1). Probe SHA-256 7d18cca2183131964bff890a38fcd0e47d9bab35c4403e6bb81fc90c9ded8019. These results cover this reversal and test environment.
+
+Edge submitted, reopened, and downloaded JSON report a64abaa885034d499d50ff79a5a2ad9d with its issue/PR/merge citation. The reproducible evaluator is evaluation/itsdangerous_architecture.py. Build the base pytest image first, then use evaluation/itsdangerous-architecture.Dockerfile, enable sandbox tests and run uv run python -m evaluation.itsdangerous_architecture. The CodeDNA X suite passed 18 tests, with the opt-in Ollama test skipped. Ruff, JavaScript syntax, and git diff --check passed.
