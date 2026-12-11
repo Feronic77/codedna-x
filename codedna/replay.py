@@ -98,19 +98,25 @@ def experiment(
             steps.append((original, original_parents[0], "replayed"))
         base = apply_after
     else:
+        max_parents = 2 if omit_merge else 1
+        if not 1 <= len(parents) <= max_parents:
+            return dict(report, status="Unsupported history")
+        history_mode = ["--first-parent"] if omit_merge else []
+        if (
+            omit_merge
+            and omit not in out(repo, "rev-list", "--first-parent", head).splitlines()
+        ):
+            return dict(report, status="Unsupported history")
         later = out(
-            repo, "rev-list", "--reverse", "--parents", f"{omit}..{head}"
+            repo, "rev-list", *history_mode, "--reverse", "--parents", f"{omit}..{head}"
         ).splitlines()
-        if any(len(row.split()) != 2 for row in later):
+        rows = [row.split() for row in later]
+        if any(not 2 <= len(row) <= max_parents + 1 for row in rows):
             return dict(report, status="Unsupported history")
-        steps = [(*row.split(), "replayed") for row in later]
-        base = parents[0] if parents else None
-    if apply_after is None and not revert_decision and len(parents) == 2 and omit_merge:
-        if omit not in out(repo, "rev-list", "--first-parent", head).splitlines():
-            return dict(report, status="Unsupported history")
-        report["omission_base"] = parents[0]
-    elif apply_after is None and not revert_decision and len(parents) != 1:
-        return dict(report, status="Unsupported history")
+        steps = [(row[0], row[1], "replayed") for row in rows]
+        base = parents[0]
+        if omit_merge:
+            report.update(replay_mode="first_parent", omission_base=base)
     with isolated_repo(repo) as lab:
         current = base
         for original, parent, action in steps:
@@ -164,6 +170,8 @@ def experiment(
                 lab, "commit-tree", tree, "-p", current, "-m", "Replay " + original
             )
             entry = {"original": original, "alternative": current}
+            if report.get("replay_mode") == "first_parent":
+                entry["first_parent"] = parent
             if apply_after is not None or revert_decision:
                 entry["action"] = action
             if resolved:

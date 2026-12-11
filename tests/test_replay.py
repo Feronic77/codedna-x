@@ -30,6 +30,46 @@ def test_omit(history, tmp_path):  # noqa: F811
     assert fingerprint(source) == before
 
 
+def test_first_parent_omission_replays_downstream_merge_once(history, tmp_path):  # noqa: F811
+    source, (initial, fix, successor) = history
+    store = Store(tmp_path / "state")
+    repo, _ = store.resolve(store.ingest(str(source))["id"])
+
+    def merge(tree_commit, first, second):
+        tree = out(repo, "rev-parse", f"{tree_commit}^{{tree}}")
+        return out(repo, "commit-tree", tree, "-p", first, "-p", second, "-m", "Merge")
+
+    omitted = merge(fix, initial, fix)
+    downstream = merge(successor, omitted, successor)
+    before = fingerprint(repo)
+
+    def inspect(lab, original, alternative):
+        assert original == downstream
+        assert out(lab, "rev-parse", f"{alternative}^") == initial
+        assert out(lab, "show", f"{alternative}:price.py") == out(
+            repo, "show", f"{initial}:price.py"
+        )
+        assert out(lab, "show", f"{alternative}:invoice.py") == out(
+            repo, "show", f"{successor}:invoice.py"
+        )
+        return {"status": "Verified"}
+
+    assert experiment(repo, downstream, omitted)["status"] == "Unsupported history"
+    assert (
+        experiment(repo, downstream, fix, omit_merge=True)["status"]
+        == "Unsupported history"
+    )
+    report = experiment(repo, downstream, omitted, inspect, omit_merge=True)
+    assert report["status"] == "Reconstructed"
+    assert report["replay_mode"] == "first_parent"
+    assert report["omission_base"] == initial
+    assert [(step["original"], step["first_parent"]) for step in report["replay"]] == [
+        (downstream, omitted)
+    ]
+    assert report["tests"]["status"] == "Verified"
+    assert fingerprint(repo) == before
+
+
 def test_apply_fix_earlier(history, tmp_path):  # noqa: F811
     source, (anchor, fix, successor) = history
     before = fingerprint(source)

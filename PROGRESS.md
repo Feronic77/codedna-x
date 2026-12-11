@@ -271,3 +271,22 @@ Public GitHub REST requests now retry with the server's existing GitHub CLI logi
 Verified against live GitHub. A request to the same Click PR endpoint using the app's anonymous headers returned HTTP 403 with `X-RateLimit-Remaining: 0`. In Edge, the standard app launched with `uv run uvicorn codedna.app:app` answered `Trace ProgressBar.render_finish to paired test results` at `fc5c7f45da0a4443f60ba2d322fe4bf829977739` without the temporary authentication wrapper. It cited the pinned function, issue #3571, PR #3769, and merge `150d1071d69c5cdad7de78590013ffe56cf9e3bb`. Opened the existing report `60cf9084e4f94baea7f60192d87f7f07` from the answer, downloaded matching JSON, and reopened it after a reload. The report still showed 1,969 original passes and six failures after reversing the fix. This milestone reran Q&A and checked the saved Docker measurements.
 
 The Docker-enabled CodeDNA X suite passed 31 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff and git diff --check passed.
+
+## First-parent downstream merge replay · Click · 2026-12-11
+
+Omission can now replay later two-parent merges when first-parent replay is enabled. It starts at the omitted commit's first parent and applies each downstream mainline commit once, using its recorded first-parent tree change. The reconstructed history has synthetic single-parent commits. Reports show the replay mode and record the original parent for each applied commit. The default linear-history behavior remains available.
+
+Omitted [PR #3769's merge 150d1071d69c5cdad7de78590013ffe56cf9e3bb](https://github.com/pallets/click/commit/150d1071d69c5cdad7de78590013ffe56cf9e3bb), verified from [Click issue #3571](https://github.com/pallets/click/issues/3571). Starting at its first parent `8b44edfff7d9a6c895fa804148c16b3a0bc9efb5`, the experiment replayed the [downstream pager merge fc5c7f45da0a4443f60ba2d322fe4bf829977739](https://github.com/pallets/click/commit/fc5c7f45da0a4443f60ba2d322fe4bf829977739). The first attempt reported a conflict in `CHANGES.md`. The explicit resolution preserved the downstream pager note and excluded only the four lines added by PR #3769. The synthetic alternative tree `55dc5a5799afe6c3084ba4a71b418c2f8e57dad1` matched the independently reconstructed reversal tree. A byte-level fingerprint of the managed Click repository matched before and after replay.
+
+Both offline Docker runs used the upstream pytest suite pinned at the omitted merge, suite tree `76f88b0ced65a96973fcfaac74eff19e914dbff1`, and Click image `sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0df6bb043e4764b065a8f37`.
+
+| Snapshot | Passed | Failed | Errors | Skipped | Exit | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original downstream merge | 1,969 | 0 | 0 | 25 | 0 | 7.046 s |
+| Downstream merge replayed without PR #3769 | 1,963 | 6 | 0 | 25 | 1 | 6.906 s |
+
+All six failures were in the [upstream progress-bar regression test](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests/test_termui.py#L111), at thresholds 3, 7, and 25 for both iteration and manual updates. Saved the cited dashboard report as `d1c2039ca29e4fe7b2540a1c1301123b`. The local JSON export is `.codedna/click-first-parent-omission.json`.
+
+The regression test checked that the downstream merge contributes its change once, a side-branch target is rejected in first-parent mode, and the managed repository files remain unchanged. All six replay tests passed. The Docker-enabled project suite passed 32 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff, JavaScript syntax, and git diff --check passed.
+
+In Edge, the function-first answer linked to the new omission report. The report displayed first-parent replay and the paired result table. Its JSON download matched the stored replay and test data, and the saved report reopened after reloading the dashboard.

@@ -401,6 +401,11 @@ function renderReport(report){
         :report.decision?' · Reversed decision '+report.decision.commit.slice(0,12)
         :' · Omitted '+report.omitted.slice(0,12));
     panel.append(heading,provenance);
+    if(report.replay_mode==='first_parent'){
+        const replay=document.createElement('p');
+        replay.textContent='First-parent replay · '+report.replay.length+' downstream commits applied';
+        panel.append(replay);
+    }
     if(report.decision?.subject){
         const decision=document.createElement('p');
         decision.textContent=report.decision.subject;
