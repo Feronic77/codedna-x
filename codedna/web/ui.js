@@ -440,7 +440,7 @@ function conflictEditor(file, form){
         const help=document.createElement('p');
         help.textContent='Edit the complete file and remove any Git conflict markers before retrying.';
         group.append(help,full);
-        return ()=>full.value;
+        return ()=>({text:full.value,choices:'full_file'});
     }
     const cards=document.createElement('div');
     const choices=blocks.map((block,index)=>{
@@ -457,9 +457,9 @@ function conflictEditor(file, form){
         label.append(edit);
         const status=document.createElement('p');
         status.textContent='Choose a side or enter your own resolution.';
-        let decided=false;
-        const mark=message=>{decided=true;status.textContent=message};
-        for(const [name,content] of [['Replay',block.replay],['Common base',block.base],['Incoming',block.incoming]]){
+        let choice;
+        const mark=(value,message)=>{choice=value;status.textContent=message};
+        for(const [key,name,content] of [['replay','Replay',block.replay],['base','Common base',block.base],['incoming','Incoming',block.incoming]]){
             const side=document.createElement('div');
             const title=document.createElement('h5');
             title.textContent=name;
@@ -469,31 +469,31 @@ function conflictEditor(file, form){
             select.type='button';
             select.textContent='Use '+name.toLowerCase();
             select.disabled=content===undefined;
-            select.onclick=()=>{edit.value=content;mark(name+' selected')};
+            select.onclick=()=>{edit.value=content;mark(key,name+' selected')};
             side.append(title,code,select);
             sides.append(side);
         }
         const empty=document.createElement('button');
         empty.type='button';
         empty.textContent='Remove block content';
-        empty.onclick=()=>{edit.value='';mark('Empty resolution selected')};
-        edit.oninput=()=>mark('Custom resolution');
+        empty.onclick=()=>{edit.value='';mark('empty','Empty resolution selected')};
+        edit.oninput=()=>mark('custom','Custom resolution');
         card.append(heading,sides,label,empty,status);
         cards.append(card);
-        return {edit,decided:()=>decided};
+        return {edit,choice:()=>choice};
     });
     const compose=requireAll=>{
         let cursor=0;
         let result='';
         for(const [index,block] of blocks.entries()){
             const choice=choices[index];
-            if(requireAll && !choice.decided()){
+            if(requireAll && !choice.choice()){
                 choice.edit.focus();
                 throw Error('Resolve block '+(index+1)+' in '+file.path+'.');
             }
             const content=choice.edit.value;
             const terminator=content && !content.endsWith('\n') && block.end<draft.length?'\n':'';
-            result+=draft.slice(cursor,block.start)+(choice.decided()?content+terminator:draft.slice(block.start,block.end));
+            result+=draft.slice(cursor,block.start)+(choice.choice()?content+terminator:draft.slice(block.start,block.end));
             cursor=block.end;
         }
         return result+draft.slice(cursor);
@@ -510,7 +510,32 @@ function conflictEditor(file, form){
         full.focus();
     };
     group.append(cards,advanced,full);
-    return ()=>full.hidden ? compose(true) : full.value;
+    return ()=>full.hidden
+        ? {text:compose(true),choices:choices.map(item=>item.choice())}
+        : {text:full.value,choices:'full_file'};
+}
+function renderConflictDiff(result,panel,label){
+    const title=document.createElement('h4');
+    title.textContent=label+' against original baseline '+result.baseline.slice(0,12);
+    panel.replaceChildren(title);
+    for(const file of result.files){
+        const heading=document.createElement('h5');
+        heading.textContent=file.path;
+        const diff=document.createElement('pre');
+        diff.textContent=file.reason || file.diff || (file.truncated?'Diff truncated.':'No text changes against the original baseline.');
+        panel.append(heading,diff);
+        if(file.truncated && file.diff){
+            const notice=document.createElement('p');
+            notice.textContent='Diff truncated.';
+            panel.append(notice);
+        }
+    }
+    if(result.omitted_files){
+        const notice=document.createElement('p');
+        notice.textContent='Files beyond the diff limit · '+result.omitted_files;
+        panel.append(notice);
+    }
+    if(!result.files.length)panel.append('No changed files.');
 }
 function renderConflict(report, panel){
     const heading=document.createElement('h4');
@@ -546,19 +571,21 @@ function renderConflict(report, panel){
     form.append(preview,previewPanel,retry,error);
     const request=(action,onSuccess)=>{
         error.textContent='';
-        let files;
+        let resolutions;
         try{
-            files=Object.fromEntries(editors.map(([file,read])=>{
-                const text=read();
-                return [file.path,file.draft.includes('\r\n')?text.replaceAll('\n','\r\n'):text];
-            }));
+            resolutions=editors.map(([file,read])=>{
+                const {text,choices}=read();
+                return [file.path,file.draft.includes('\r\n')?text.replaceAll('\n','\r\n'):text,choices];
+            });
         }catch(failure){
             error.textContent=failure.message;
             return;
         }
         busy(async()=>{
             try{
-                const result=await api(route()+'/experiments/'+report.id+'/'+action,{files});
+                const body={files:Object.fromEntries(resolutions.map(([path,text])=>[path,text]))};
+                if(action==='resolve')body.choices=Object.fromEntries(resolutions.map(([path,,choices])=>[path,choices]));
+                const result=await api(route()+'/experiments/'+report.id+'/'+action,body);
                 await onSuccess(result);
             }catch(failure){
                 error.textContent=failure.message;
@@ -566,23 +593,7 @@ function renderConflict(report, panel){
             }
         });
     };
-    preview.onclick=()=>request('preview',result=>{
-        const title=document.createElement('h4');
-        title.textContent='Resolved diff against original baseline '+result.baseline.slice(0,12);
-        previewPanel.replaceChildren(title);
-        for(const file of result.files){
-            const heading=document.createElement('h5');
-            heading.textContent=file.path;
-            const diff=document.createElement('pre');
-            diff.textContent=file.reason || file.diff || 'No changes against the original baseline.';
-            previewPanel.append(heading,diff);
-            if(file.truncated){
-                const notice=document.createElement('p');
-                notice.textContent='Diff preview truncated.';
-                previewPanel.append(notice);
-            }
-        }
-    });
+    preview.onclick=()=>request('preview',result=>renderConflictDiff(result,previewPanel,'Resolved diff preview'));
     form.onsubmit=event=>{
         event.preventDefault();
         request('resolve',async result=>{
@@ -660,6 +671,32 @@ function renderReport(report){
         const state=document.createElement('p');
         state.textContent='Tests: '+tests.status+(tests.reason?' · '+tests.reason:'');
         panel.append(state);
+    }
+    if(report.conflict_resolutions?.length){
+        const heading=document.createElement('h4');
+        heading.textContent='Recorded conflict resolutions';
+        const list=document.createElement('ul');
+        const labels={replay:'Replay',base:'Common base',incoming:'Incoming',empty:'Removed block content',
+            custom:'Custom resolution',full_file:'Full-file edit',unrecorded:'Choice unavailable'};
+        for(const step of report.conflict_resolutions){
+            for(const file of step.files){
+                const item=document.createElement('li');
+                const choices=file.blocks?.map(block=>'Block '+block.block+' · '+labels[block.choice]).join(', ');
+                item.textContent=file.path+' @ '+step.commit.slice(0,12)+' · '+(choices||labels[file.mode]);
+                list.append(item);
+            }
+        }
+        panel.append(heading,list);
+    }
+    if(report.final_diff){
+        const diff=document.createElement('details');
+        diff.className='conflict-preview';
+        const summary=document.createElement('summary');
+        summary.textContent='Final diff';
+        const content=document.createElement('div');
+        renderConflictDiff(report.final_diff,content,'Final diff');
+        diff.append(summary,content);
+        panel.append(diff);
     }
     if(report.status==='Conflict' && report.paths?.length)renderConflict(report,panel);
     const download=document.createElement('a');

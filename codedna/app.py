@@ -1,6 +1,5 @@
 import os
 import re
-from difflib import unified_diff
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -13,13 +12,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .analysis import redact, revision, snapshot, timeline
+from .analysis import revision, snapshot, timeline
+from .conflict_diff import text_diff
 from .debt import analyze_debt
 from .decisions import trace
 from .github_evidence import lookup
 from .multihop import ask_chain
 from .pytest_runner import run_upstream
-from .replay import CONFLICT_PREVIEW_LIMIT, experiment
+from .replay import experiment
 from .retain import retain_function
 from .retrieve import ask
 from .risk import assess_risk
@@ -88,6 +88,14 @@ class Intervention(BaseModel):
 
 class ConflictResolution(BaseModel):
     files: dict[str, str]
+    choices: (
+        dict[
+            str,
+            list[Literal["replay", "base", "incoming", "empty", "custom"]]
+            | Literal["full_file"],
+        ]
+        | None
+    ) = None
 
 
 @app.get("/api/repositories")
@@ -195,7 +203,9 @@ def run(key: str, body: Intervention):
     return run_experiment(key, body)
 
 
-def run_experiment(key: str, body: Intervention, retry_of: str | None = None):
+def run_experiment(
+    key: str, body: Intervention, retry_of=None, conflict_resolutions=()
+):
     store = registry()
     repo, head = store.resolve(key)
     baseline = revision(repo, head, body.baseline)
@@ -276,12 +286,15 @@ def run_experiment(key: str, body: Intervention, retry_of: str | None = None):
         resolutions=replacements,
         apply_after=body.apply_after,
         revert_decision=body.revert_decision is not None,
+        include_diff=bool(conflict_resolutions),
     )
     if citation:
         result["citation"] = citation
         result["citation_revision"] = evidence_revision
     if retry_of:
         result["retry_of"] = retry_of
+    if conflict_resolutions:
+        result["conflict_resolutions"] = conflict_resolutions
     saved_result = result
     if result["status"] == "Conflict":
         settings = body.model_dump() | {"baseline": baseline, "suite_commit": suite}
@@ -315,60 +328,48 @@ def preview_conflict(key: str, report_id: str, body: ConflictResolution):
     if sum(len(text.encode()) for text in body.files.values()) > 1024**2:
         raise ValueError("Resolution content exceeds 1 MiB")
     repo, _ = store.resolve(key)
-    baseline = report["baseline"]
-    changes = []
-    remaining = CONFLICT_PREVIEW_LIMIT
-    for path, text in body.files.items():
-        file = {"path": path}
-        changes.append(file)
-        entry = git(
-            repo, "--literal-pathspecs", "ls-tree", baseline, "--", path
-        ).stdout.split()
-        if entry and entry[0] not in (b"100644", b"100755"):
-            file["reason"] = "The original is not a regular file."
-            continue
-        size = (
-            int(git(repo, "cat-file", "-s", entry[2].decode()).stdout) if entry else 0
-        )
-        if size > remaining or len(text.encode()) > CONFLICT_PREVIEW_LIMIT:
-            file["reason"] = "File exceeds the text preview limits."
-            continue
-        remaining -= size
-        try:
-            original = (
-                git(repo, "cat-file", "blob", entry[2].decode()).stdout.decode()
-                if entry
-                else ""
-            )
-        except UnicodeDecodeError:
-            file["reason"] = "The original file is not UTF-8 text."
-            continue
-        if "\0" in original or "\0" in text:
-            file["reason"] = "Binary content cannot be previewed."
-            continue
-        lines = unified_diff(
-            original.splitlines(keepends=True),
-            text.splitlines(keepends=True),
-            fromfile="a/" + path,
-            tofile="b/" + path,
-        )
-        patch = "".join(
-            line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
-            for line in lines
-        )
-        file["diff"] = redact(patch)[:CONFLICT_PREVIEW_LIMIT]
-        if len(patch) > CONFLICT_PREVIEW_LIMIT:
-            file["truncated"] = True
-    return {"baseline": baseline, "files": changes}
+    return text_diff(
+        repo, report["baseline"], sorted(body.files), replacements=body.files
+    )
 
 
 @app.post("/api/repositories/{key}/experiments/{report_id}/resolve")
 def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
     report = conflict_request(registry(), key, report_id, body.files)
+    if body.choices is not None and set(body.choices) != set(body.files):
+        raise ValueError("Provide choices for exactly the resolved files")
+    files = []
+    for item in report["conflict_files"]:
+        path = item["path"]
+        choices = body.choices[path] if body.choices is not None else "unrecorded"
+        if isinstance(choices, list):
+            starts = re.findall(r"(?m)^<{7,}(?:[ \t]|\r?$)", item["draft"])
+            if not choices or len(choices) != len(starts):
+                raise ValueError("Provide exactly one choice per conflict block")
+            files.append(
+                {
+                    "path": path,
+                    "mode": "blocks",
+                    "blocks": [
+                        {"block": index, "choice": choice}
+                        for index, choice in enumerate(choices, start=1)
+                    ],
+                }
+            )
+        else:
+            files.append({"path": path, "mode": choices})
     settings = report["_retry"]
     settings["resolutions"][report["failed"]] = body.files
+    resolution = {
+        "conflict_report": report_id,
+        "commit": report["failed"],
+        "files": files,
+    }
     return run_experiment(
-        key, Intervention.model_validate(settings), retry_of=report_id
+        key,
+        Intervention.model_validate(settings),
+        retry_of=report_id,
+        conflict_resolutions=[*report.get("conflict_resolutions", []), resolution],
     )
 
 

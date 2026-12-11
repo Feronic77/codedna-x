@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .analysis import redact, revision, snapshot
+from .conflict_diff import text_diff
 from .store import git, out
 
 CONFLICT_PREVIEW_LIMIT = 128 * 1024
@@ -74,6 +75,7 @@ def experiment(
     resolutions=None,
     apply_after=None,
     revert_decision=False,
+    include_diff=False,
 ):
     if revert_decision and apply_after is not None:
         raise ValueError(
@@ -215,4 +217,9 @@ def experiment(
             if resolved:
                 entry["resolutions"] = resolved
             report["replay"].append(entry)
-        return complete_experiment(lab, head, current, report, runner)
+        result = complete_experiment(lab, head, current, report, runner)
+        if include_diff:
+            result["final_diff"] = text_diff(
+                lab, head, result["changed"], alternative=current
+            )
+        return result

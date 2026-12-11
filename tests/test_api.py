@@ -107,10 +107,32 @@ def test_guided_conflict_retry(history, tmp_path, monkeypatch):  # noqa: F811
         "\r\n", "\n"
     )
     assert len(client.get(route).json()) == 1
-    result = client.post(saved_url + "/resolve", json=replacement).json()
+    assert (
+        client.post(
+            saved_url + "/resolve",
+            json={**replacement, "choices": {"price.py": ["replay", "incoming"]}},
+        ).status_code
+        == 400
+    )
+    result = client.post(
+        saved_url + "/resolve",
+        json={**replacement, "choices": {"price.py": ["custom"]}},
+    ).json()
     assert result["status"] == "Reconstructed"
     assert result["retry_of"] == attempt["report_id"]
     assert result["tests"]["status"] == "Unavailable"
+    restored = client.get(f"{route}/{result['report_id']}").json()
+    (resolution,) = restored["conflict_resolutions"]
+    assert resolution["conflict_report"] == attempt["report_id"]
+    assert resolution["commit"] == saved["failed"]
+    assert resolution["files"] == [
+        {
+            "path": "price.py",
+            "mode": "blocks",
+            "blocks": [{"block": 1, "choice": "custom"}],
+        }
+    ]
+    assert restored["final_diff"] == preview
     assert client.get(saved_url).json()["status"] == "Conflict"
     assert (
         client.post(
