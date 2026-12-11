@@ -375,3 +375,26 @@ The new replay used the same [pinned upstream suite](https://github.com/pallets/
 All six failures were from the [upstream progress-bar regression test](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/tests/test_termui.py#L111). Verified the source reference in dashboard report `5b5eb1c933994238a426f16be0b4dde0` and checked its JSON download at `.codedna/click-reused-resolution-report.json`. The download excludes private replacement text.
 
 The Docker-enabled CodeDNA X suite passed 33 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Regression tests exercise same-repository reuse, cross-repository rejection, and a mismatched context that stops before tests. Ruff, JavaScript syntax, and diff checks passed.
+
+## Saved resolution at a later Click baseline · 2026-12-11
+
+Used source report `0d5509e489e3402b8ffb1f5309600fa4`, which recorded a `CHANGES.md` resolution at merge `fc5c7f45da0a4443f60ba2d322fe4bf829977739`. The later experiment targeted [Click merge f36d58bbd7f188178de2d4fe1d0292c510375ca7](https://github.com/pallets/click/commit/f36d58bbd7f188178de2d4fe1d0292c510375ca7), two first-parent merges after the original baseline. The positive replay omitted PR #3769's merge and pinned the upstream suite at the later baseline. The mismatch control attempted to reverse the pager change at that same later baseline using the same saved source.
+
+### Matching resolution and paired Docker tests
+
+In Edge, opened the source report, selected **Use saved resolutions in new replay**, changed the baseline and suite revision, and ran with the manual editor empty. The saved resolution applied at `fc5c7f45da0a4443f60ba2d322fe4bf829977739`. First-parent replay then applied `cbd7a4109da16ce58f54c2a618b4c986e3041fcf` and `f36d58bbd7f188178de2d4fe1d0292c510375ca7` without further resolutions. The reconstructed tree was `7c55016bc9500edfe9c0e577da584a68ff868612`. The changelog diff still contained exactly the four deletions from the omitted PR and no additions.
+
+Both isolated Docker containers used image `sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0df6bb043e4764b065a8f37` and suite tree `23c6a314ccda6f3d67996410c5ea44295e43e077`.
+
+| Snapshot | Passed | Failed | Errors | Skipped | Exit | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original at later baseline | 1,971 | 0 | 0 | 25 | 0 | 7.875 s |
+| Later replay with saved resolution | 1,965 | 6 | 0 | 25 | 1 | 7.797 s |
+
+All six failures came from the [progress-bar regression test in the later suite](https://github.com/pallets/click/blob/f36d58bbd7f188178de2d4fe1d0292c510375ca7/tests/test_termui.py). Saved and verified dashboard report `da9de39eb333457c8a915200d848582a`, exported to `.codedna/click-later-reuse.json`.
+
+### Mismatched resolution
+
+The [pager PR #3764](https://github.com/pallets/click/pull/3764) reversal hit the same failed commit and the same `CHANGES.md` path. The reversal used a different replay tree and exchanged the merge base and incoming revision relative to the stored forward replay. CodeDNA X applied zero saved resolutions, displayed the conflict editor and mismatch notice, and recorded tests as `Not run`. Saved and verified dashboard report `3004da0d5f37409a8cf6e520a23d0185`, exported to `.codedna/click-later-reuse-mismatch.json`.
+
+The managed Click repository's byte-level fingerprint matched before and after both runs. The Docker-enabled CodeDNA X suite passed 33 tests with one opt-in Ollama test skipped and one existing TestClient deprecation warning. Ruff, JavaScript syntax, and diff checks passed.
