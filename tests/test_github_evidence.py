@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from urllib.error import URLError
 
 from fastapi.testclient import TestClient
@@ -6,6 +7,46 @@ from test_store import history  # noqa: F401
 from codedna import github_evidence
 from codedna.app import app
 from codedna.store import Store, git, out
+
+
+def test_closure_uses_last_visible_event(history, monkeypatch):  # noqa: F811
+    repo, commits = history
+    slug = "demo/example"
+    pr_url = f"https://github.com/{slug}/pull/13"
+    sha = commits[-1]
+    closer = {
+        "__typename": "PullRequest",
+        "number": 13,
+        "url": pr_url,
+        "mergedAt": "2020-01-02T00:00:00Z",
+        "mergeCommit": {"oid": sha, "url": f"https://github.com/{slug}/commit/{sha}"},
+    }
+    close = {
+        "__typename": "ClosedEvent",
+        "id": "CE_example",
+        "createdAt": "2020-01-03T00:00:00Z",
+        "closer": closer,
+    }
+    reopen = {"__typename": "ReopenedEvent", "createdAt": "2020-01-05T00:00:00Z"}
+    issue = {
+        "url": f"https://github.com/{slug}/issues/12",
+        "timelineItems": {"nodes": [close, reopen]},
+    }
+    monkeypatch.setattr(github_evidence, "_closure_timeline", lambda *_: issue)
+
+    def at(day, selected=sha):
+        return github_evidence._closing_pr(
+            repo, selected, slug, 12, datetime(2020, 1, day, tzinfo=UTC)
+        )
+
+    assert at(2) is None
+    assert at(3)["event_id"] == "CE_example"
+    assert at(4)["merge_commit"]["sha"] == sha
+    assert at(4, commits[-2]) is None
+    assert at(5) is None
+    reopen["__typename"] = "ClosedEvent"
+    reopen["closer"] = None
+    assert at(5) is None
 
 
 def test_github_citations(history, tmp_path, monkeypatch):  # noqa: F811

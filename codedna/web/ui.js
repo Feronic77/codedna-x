@@ -43,6 +43,13 @@ el('ask').onsubmit=event=>{
                 merge.append('Merge result ',citationLink(hit.merge_commit.url,hit.merge_commit.sha.slice(0,12)));
                 item.append(merge);
             }
+            if(hit.closing_pull_request){
+                const closure=hit.closing_pull_request;
+                const chain=document.createElement('p');
+                chain.append('Closed by ',citationLink(closure.url,'PR #'+closure.number),
+                    ' · Merge result ',citationLink(closure.merge_commit.url,closure.merge_commit.sha.slice(0,12)));
+                item.append(chain);
+            }
             evidence.append(item);
         }
     });

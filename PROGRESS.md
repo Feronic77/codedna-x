@@ -105,3 +105,16 @@ Live validation used pallets/itsdangerous at imported head 672971d66a2ef9f85151e
 | [PR #296](https://github.com/pallets/itsdangerous/pull/296) | Description excerpt and [merge commit 25494a8b4d0968b8fe92877435a62abd1aa54c47](https://github.com/pallets/itsdangerous/commit/25494a8b4d0968b8fe92877435a62abd1aa54c47) |
 
 “Which commit merged PR #408?” returned the verified SHA at the imported head and “Insufficient evidence” at the merge commit's parent. Edge rendered the description citation and merge link. The local suite passed 12 tests and skipped two opt-in integrations. Ruff and the JavaScript syntax check passed.
+
+## Issue closure citation chains · 2026-12-11
+
+Repository Q&A now cites the issue, its explicitly recorded closing PR, and the GitHub merge commit after verifying its ancestry in the selected local revision. This uses GitHub GraphQL through the existing authenticated gh session and records the close event ID and time. The dashboard displays clickable issue, PR and commit links. Direct closure questions abstain when the latest visible event is a reopen or manual closure, when no same-repository closing PR is recorded, or when the merge is outside the selected history. The lookup checks the last 100 close/reopen events.
+
+Live validation exercised the Q&A API on pallets/itsdangerous at 672971d66a2ef9f85151e53283113f33d642dabd. Both closures matched GitHub's GraphQL closer, the REST issue and PR URLs, the REST timeline closure timestamp, the REST commit endpoint and local Git ancestry.
+
+| Issue | Closing PR | Verified merge result |
+| --- | --- | --- |
+| [#150](https://github.com/pallets/itsdangerous/issues/150) | [#151](https://github.com/pallets/itsdangerous/pull/151) | [1a9b8d1f9968eb248bda69f39d373a6330b692ba](https://github.com/pallets/itsdangerous/commit/1a9b8d1f9968eb248bda69f39d373a6330b692ba) |
+| [#370](https://github.com/pallets/itsdangerous/issues/370) | [#371](https://github.com/pallets/itsdangerous/pull/371) | [1e9550e9c30a1a9c346fed78815c4b23573ffb73](https://github.com/pallets/itsdangerous/commit/1e9550e9c30a1a9c346fed78815c4b23573ffb73) |
+
+For issue #150, GitHub recorded closure at 2020-04-17 16:10:20 UTC. The API abstained at the parent 3703fbdedd13b2630dd9be75a3638408c193765d and at merge SHA 1a9b8d1f9968eb248bda69f39d373a6330b692ba, whose Git committer timestamp was 16:10:19 UTC. It returned the chain at descendant c30678d19e37011890e2374cca04f7789e101793 at 16:11:48 UTC. Issue #237 abstained because GitHub recorded no closer, despite a PR cross-reference. Local regression coverage verified reopen, manual closure, and unreachable merge behavior. The local suite passed 13 tests and skipped two opt-in integrations. Ruff and JavaScript syntax checks passed.

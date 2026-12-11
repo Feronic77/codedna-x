@@ -2,6 +2,8 @@
 
 import json
 import re
+import shutil
+import subprocess
 from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -28,6 +30,33 @@ MERGE_LOOKUP = re.compile(
     r"which commit merged (?:pr|pull request)\s+#(?P<number>[1-9][0-9]{0,8})\??",
     re.IGNORECASE,
 )
+CLOSURE_LOOKUP = re.compile(
+    r"which (?:pr|pull request|commit) closed issue\s+#(?P<number>[1-9][0-9]{0,8})\??",
+    re.IGNORECASE,
+)
+CLOSURE_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    issue(number: $number) {
+      url
+      timelineItems(last: 100, itemTypes: [CLOSED_EVENT, REOPENED_EVENT]) {
+        nodes {
+          __typename
+          ... on ReopenedEvent { createdAt }
+          ... on ClosedEvent {
+            id
+            createdAt
+            closer {
+              __typename
+              ... on PullRequest { number url mergedAt mergeCommit { oid url } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
 
 
 def _get(path, query=None):
@@ -77,12 +106,95 @@ def _merge_link(repo, commit, slug, record, cutoff):
     }
 
 
+def _closure_timeline(slug, number):
+    owner, name = slug.split("/")
+    cli = shutil.which("gh")
+    if not cli:
+        return None
+    response = subprocess.run(
+        [
+            cli,
+            "api",
+            "graphql",
+            "--hostname",
+            "github.com",
+            "-f",
+            f"query={CLOSURE_QUERY}",
+            "-f",
+            f"owner={owner}",
+            "-f",
+            f"repo={name}",
+            "-F",
+            f"number={number}",
+        ],
+        capture_output=True,
+        check=False,
+        timeout=8,
+    )
+    if response.returncode:
+        return None
+    repository = json.loads(response.stdout).get("data", {}).get("repository") or {}
+    return repository.get("issue")
+
+
+def _closing_pr(repo, commit, slug, number, cutoff):
+    """Use GitHub's explicit closer and the last visible close/reopen event."""
+    try:
+        issue = _closure_timeline(slug, number)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    issue_url = f"https://github.com/{slug}/issues/{number}"
+    if not issue or issue.get("url", "").lower() != issue_url.lower():
+        return None
+    nodes = issue["timelineItems"]["nodes"]
+    event = next(
+        (
+            node
+            for node in reversed(nodes)
+            if node and (cutoff is None or _stamp(node["createdAt"]) <= cutoff)
+        ),
+        None,
+    )
+    if not event or event["__typename"] != "ClosedEvent":
+        return None
+    pr = event.get("closer") or {}
+    if pr.get("__typename") != "PullRequest":
+        return None
+    pr_url = f"https://github.com/{slug}/pull/{pr['number']}"
+    if pr["url"].lower() != pr_url.lower():
+        return None
+    remote_merge = pr.get("mergeCommit") or {}
+    merge = _merge_link(
+        repo,
+        commit,
+        slug,
+        {
+            "merged": bool(pr["mergedAt"]),
+            "merged_at": pr["mergedAt"],
+            "merge_commit_sha": remote_merge.get("oid"),
+        },
+        cutoff,
+    )
+    if not merge or merge["url"].lower() != (remote_merge.get("url") or "").lower():
+        return None
+    if _stamp(merge["merged_at"]) > _stamp(event["createdAt"]):
+        return None
+    return {
+        "number": pr["number"],
+        "url": pr_url,
+        "closed_at": event["createdAt"],
+        "event_id": event["id"],
+        "merge_commit": merge,
+    }
+
+
 def lookup(repo, commit, query, historical):
     """Return a GitHub answer for supported lookup forms, or delegate to local Q&A."""
     exact = LOOKUP.fullmatch(query.strip())
     search = TOPIC.fullmatch(query.strip())
     merge_query = MERGE_LOOKUP.fullmatch(query.strip())
-    if not (exact or search or merge_query):
+    closure_query = CLOSURE_LOOKUP.fullmatch(query.strip())
+    if not (exact or search or merge_query or closure_query):
         return None
     result = {
         "retriever": "GitHub public records",
@@ -95,11 +207,30 @@ def lookup(repo, commit, query, historical):
     if not remote:
         return result
     slug = "/".join(remote.groups())
-    label = "pr" if merge_query else (exact or search)["kind"]
-    kind = _kind(label.lower()) if label else None
     cutoff = (
         _stamp(out(repo, "show", "-s", "--format=%cI", commit)) if historical else None
     )
+    if closure_query:
+        number = int(closure_query["number"])
+        closing = _closing_pr(repo, commit, slug, number, cutoff)
+        if closing:
+            text = f"PR #{closing['number']} closed issue #{number}. Verified merge result {closing['merge_commit']['sha']}."
+            result.update(
+                classification="Supported by repository evidence",
+                answer=text,
+                evidence=[
+                    {
+                        "kind": "issue",
+                        "number": number,
+                        "url": f"https://github.com/{slug}/issues/{number}",
+                        "text": f"Issue #{number}",
+                        "closing_pull_request": closing,
+                    }
+                ],
+            )
+        return result
+    label = "pr" if merge_query else (exact or search)["kind"]
+    kind = _kind(label.lower()) if label else None
     try:
         if exact or merge_query:
             number = (exact or merge_query)["number"]
@@ -160,6 +291,10 @@ def lookup(repo, commit, query, historical):
         }
         if excerpt:
             citation["body_excerpt"] = {"text": excerpt, "url": url}
+        if exact and record_kind == "issue" and item.get("state") == "closed":
+            closing = _closing_pr(repo, commit, slug, number, cutoff)
+            if closing:
+                citation["closing_pull_request"] = closing
         if record_kind == "pull_request":
             try:
                 detail = _get(f"/repos/{slug}/pulls/{number}")
