@@ -70,12 +70,11 @@ def _test_side(side):
     return None
 
 
-def _paired(repo, revision, store, key, claim):
-    text = f"In report {claim.report_id}, the original {claim.baseline} and the alternative {claim.alternative}."
+def paired_observation(repo, revision, store, key, report_id):
     try:
-        report = store.report(key, claim.report_id)
+        report = store.report(key, report_id)
     except ValueError:
-        return _result(text, UNKNOWN, "No matching saved report in this repository.")
+        return None, "No matching saved report in this repository."
     baseline = report.get("baseline")
     if (
         not baseline
@@ -83,11 +82,7 @@ def _paired(repo, revision, store, key, claim):
             repo, "merge-base", "--is-ancestor", baseline, revision, check=False
         ).returncode
     ):
-        return _result(
-            text,
-            UNKNOWN,
-            "The report baseline is outside the selected revision's history.",
-        )
+        return None, "The report baseline is outside the selected revision's history."
     tests = report.get("tests") or {}
     suite = tests.get("suite_commit") or tests.get("probe_sha256")
     if (
@@ -97,31 +92,39 @@ def _paired(repo, revision, store, key, claim):
         or not tests.get("image")
         or not report.get("alternative_tree")
     ):
-        return _result(
-            text,
-            UNKNOWN,
+        return (
+            None,
             "The report lacks a completed comparison with suite and image provenance.",
         )
     original = tests.get("baseline") or {}
     alternative = tests.get("alternative") or {}
     measured = (_test_side(original), _test_side(alternative))
     if None in measured:
-        return _result(
-            text, UNKNOWN, "At least one snapshot lacks a definitive pass or failure."
-        )
+        return None, "At least one snapshot lacks a definitive pass or failure."
     proof = {
         "kind": "experiment",
-        "report_id": claim.report_id,
+        "report_id": report_id,
         "baseline": baseline,
         "alternative_tree": report["alternative_tree"],
         "image": tests["image"],
         "suite": suite,
+        "suite_commit": tests.get("suite_commit"),
+        "outcomes": measured,
         "baseline_counts": original.get("counts"),
         "alternative_counts": alternative.get("counts"),
         "baseline_exit": original["exit_code"],
         "alternative_exit": alternative["exit_code"],
         "text": f"Saved paired run: original {measured[0]}, alternative {measured[1]}.",
     }
+    return proof, None
+
+
+def _paired(repo, revision, store, key, claim):
+    text = f"In report {claim.report_id}, the original {claim.baseline} and the alternative {claim.alternative}."
+    proof, reason = paired_observation(repo, revision, store, key, claim.report_id)
+    if proof is None:
+        return _result(text, UNKNOWN, reason)
+    measured = proof["outcomes"]
     return _result(
         text,
         VERIFIED if measured == (claim.baseline, claim.alternative) else CONTRADICTED,

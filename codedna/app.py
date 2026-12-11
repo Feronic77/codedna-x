@@ -15,6 +15,7 @@ from .analysis import revision, snapshot, timeline
 from .debt import analyze_debt
 from .decisions import trace
 from .github_evidence import lookup
+from .multihop import ask_chain
 from .pytest_runner import run_upstream
 from .replay import experiment
 from .retain import retain_function
@@ -138,6 +139,11 @@ def question(key: str, body: Question):
         }
     if not body.query:
         raise ValueError("Enter a question or claim")
+    chain = ask_chain(
+        repo, selected, store, key, body.query, historical=selected != head
+    )
+    if chain is not None:
+        return chain
     github = lookup(repo, selected, body.query, historical=selected != head)
     result = (
         github if github is not None else ask(repo, selected, body.query, body.hybrid)

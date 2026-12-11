@@ -1,0 +1,179 @@
+"""Retrieve typed, revision-scoped chains across GitHub, Git, and test reports."""
+
+import re
+from pathlib import PurePosixPath
+
+from .analysis import redact
+from .decisions import trace
+from .store import git
+from .verifier import SUPPORTED, UNKNOWN, VERIFIED, paired_observation
+
+ISSUE = re.compile(r"\bissue\s*#([1-9][0-9]{0,8})\b", re.IGNORECASE)
+PATH = re.compile(r"(?:[\w.-]+/)*[\w.-]+\.py\b")
+
+
+def _answer(text, chains=(), *, complete=False):
+    return {
+        "retriever": "Temporal evidence chain",
+        "classification": SUPPORTED if complete else UNKNOWN,
+        "answer": text,
+        "chains": list(chains),
+        "evidence": [],
+        "claims": [
+            {
+                "text": chain["text"],
+                "classification": chain["classification"],
+                "evidence": chain["nodes"],
+            }
+            for chain in chains
+        ],
+    }
+
+
+def _code_node(repo, decision, file):
+    path = file["path"]
+    diff = git(
+        repo,
+        "--literal-pathspecs",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "-U0",
+        decision["parent"],
+        decision["commit"],
+        "--",
+        path,
+    ).stdout
+    line = re.search(rb"(?m)^@@ -[\d,]+ \+(\d+)(?:,(?!0\b)\d+|(?= )) @@", diff)
+    url = file["merge_url"] or decision["url"]
+    if line and file["merge_url"]:
+        url += "#L" + line[1].decode("ascii")
+    changes = [
+        redact(raw.decode("utf-8", "replace"))[:200]
+        for raw in diff.splitlines()
+        if raw.startswith((b"+", b"-")) and not raw.startswith((b"+++", b"---"))
+    ]
+    return {
+        "kind": "code",
+        "relation": "changed path",
+        "text": path,
+        "url": url,
+        "commit": decision["commit"],
+        "path": path,
+        "changes": changes[:12],
+        "diff_url": decision["url"],
+    }
+
+
+def ask_chain(repo, selected, store, key, query, *, historical):
+    issue = ISSUE.search(query)
+    paths = set(PATH.findall(query))
+    if not issue or not (
+        re.search(
+            r"\b(?:trace|citation chain|multi-hop|paired tests?|experiments?|test results?)\b",
+            query,
+            re.IGNORECASE,
+        )
+        or (paths and re.search(r"\b(?:link|changed|change)\b", query, re.IGNORECASE))
+    ):
+        return None
+    if len(set(ISSUE.findall(query))) > 1:
+        return _answer("Select one GitHub issue to trace at a time.")
+    number = int(issue[1])
+    finding = trace(repo, selected, number, historical=historical)
+    if "chain" not in finding:
+        return _answer(finding["reason"])
+    chain = finding["chain"]
+    closing = chain["closing_pull_request"]
+    decision = finding["decision"]
+    sha = decision["commit"]
+    prefix = [
+        {"kind": "issue", "text": f"Issue #{number}", "url": chain["url"]},
+        {
+            "kind": "pull_request",
+            "relation": "closed by",
+            "text": f"PR #{closing['number']}",
+            "url": closing["url"],
+        },
+        {
+            "kind": "commit",
+            "relation": "merged as",
+            "text": sha,
+            "url": decision["url"],
+        },
+    ]
+    files = [item for item in finding["files"] if item["path"].endswith(".py")]
+    if paths:
+        matched = []
+        for path in sorted(paths):
+            candidates = [
+                item
+                for item in files
+                if item["path"] == path
+                or ("/" not in path and PurePosixPath(item["path"]).name == path)
+            ]
+            if len(candidates) == 1:
+                matched.append(candidates[0])
+        code_complete = len(matched) == len(paths) <= 5
+        files = matched
+    else:
+        code_complete = bool(files)
+    chains = [
+        {
+            "classification": SUPPORTED,
+            "text": f"The closing merge changed {item['path']}.",
+            "nodes": [*prefix, _code_node(repo, decision, item)],
+        }
+        for item in files[:5]
+    ]
+    observations = 0
+    for report_id, intervention in store.reports_for_intervention(key, sha):
+        proof, _ = paired_observation(repo, selected, store, key, report_id)
+        if not proof or (
+            proof["suite_commit"]
+            and git(
+                repo,
+                "merge-base",
+                "--is-ancestor",
+                proof["suite_commit"],
+                selected,
+                check=False,
+            ).returncode
+        ):
+            continue
+        original, alternative = proof["outcomes"]
+        text = f"Saved {intervention.replace('_', ' ')} experiment: original {original}, alternative {alternative}."
+        chains.append(
+            {
+                "classification": VERIFIED,
+                "text": text,
+                "nodes": [
+                    *prefix,
+                    {**proof, "text": text, "relation": "tested in saved intervention"},
+                ],
+            }
+        )
+        observations += 1
+        if observations == 3:
+            break
+    if not chains:
+        chains.append(
+            {
+                "classification": SUPPORTED,
+                "text": "Verified closure chain.",
+                "nodes": prefix,
+            }
+        )
+    message = (
+        f"Issue #{number} was closed by PR #{closing['number']}, merged as {sha[:12]}."
+    )
+    if not code_complete:
+        message += (
+            " The requested code could not be matched uniquely to the closing diff."
+        )
+    if not observations:
+        message += " No completed paired report for that change was verified in this revision's history."
+    else:
+        message += " Paired outcomes apply to their recorded snapshots and suites."
+    return _answer(message, chains, complete=code_complete and observations > 0)

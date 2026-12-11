@@ -27,6 +27,49 @@ function citationLink(url,text){
     link.textContent=text;
     return link;
 }
+function renderEvidenceChains(answer, panel){
+    const summary=document.createElement('p');
+    summary.textContent=answer.answer;
+    panel.append(summary);
+    for(const chain of answer.chains){
+        const entry=document.createElement('details');
+        entry.open=true;
+        const title=document.createElement('summary');
+        title.textContent=chain.classification+' · '+chain.text;
+        entry.append(title);
+        const steps=document.createElement('ol');
+        for(const node of chain.nodes){
+            const item=document.createElement('li');
+            if(node.relation)item.append(node.relation+' · ');
+            if(node.url)item.append(citationLink(node.url,node.text));
+            else item.append(node.text);
+            if(node.kind==='code'&&node.changes.length){
+                const excerpt=document.createElement('pre');
+                excerpt.textContent=node.changes.join('\n');
+                item.append(excerpt,citationLink(node.diff_url,'Full commit diff'));
+            }
+            if(node.kind==='experiment'){
+                const counts=document.createElement('p');
+                const describe=(side,exit)=>side?side.tests+' cases / '+side.failures+' failures':'exit '+exit;
+                counts.textContent='Baseline '+node.baseline.slice(0,12)+' · '
+                    +describe(node.baseline_counts,node.baseline_exit)+'; replay '
+                    +describe(node.alternative_counts,node.alternative_exit);
+                item.append(counts);
+                const button=document.createElement('button');
+                button.textContent='Open paired report '+node.report_id.slice(0,8);
+                button.onclick=()=>busy(async()=>{
+                    await loadReports(node.report_id);
+                    renderReport(await api(route()+'/experiments/'+node.report_id));
+                    el('report').scrollIntoView();
+                });
+                item.append(button);
+            }
+            steps.append(item);
+        }
+        entry.append(steps);
+        panel.append(entry);
+    }
+}
 el('ask').onsubmit=event=>{
     event.preventDefault();
     if(!el('repo').value)return;
@@ -34,6 +77,10 @@ el('ask').onsubmit=event=>{
         const answer=await api(route()+'/ask',{query:el('query').value,commit:el('rev').value});
         const evidence=el('evidence');
         evidence.textContent=answer.classification+' · '+answer.retriever+(answer.notice?' · '+answer.notice:'');
+        if(answer.chains){
+            renderEvidenceChains(answer,evidence);
+            return;
+        }
         for(const hit of answer.evidence){
             const item=document.createElement('section');
             const heading=document.createElement('p');

@@ -218,3 +218,16 @@ Verified all five classifications in Edge on ItsDangerous. Saved report d3951e52
 
 At imported head 672971d66a2ef9f85151e53283113f33d642dabd, the direct serializer.py → signer.py import was supported by repository evidence. Potential exposure from signer.py to url_safe.py was inferred through the pinned imports [url_safe.py:10](https://github.com/pallets/itsdangerous/blob/672971d66a2ef9f85151e53283113f33d642dabd/src/itsdangerous/url_safe.py#L10) and [serializer.py:10](https://github.com/pallets/itsdangerous/blob/672971d66a2ef9f85151e53283113f33d642dabd/src/itsdangerous/serializer.py#L10). The verification is bounded to the supported claim types. It does not establish arbitrary conclusions from unrelated tests.
 The Docker-enabled project suite passed 22 tests and skipped the opt-in Ollama test. Ruff, JavaScript syntax, and git diff --check passed.
+
+## Multi-hop Temporal Graph RAG · 2026-12-11
+
+Added issue-anchored multi-hop questions in the Repository assistant. It resolves the issue to a verified closing PR and merge, retrieves code changes from the merge's first-parent diff, and branches from the same merge to saved, matching paired experiments. The dashboard shows pinned code links, diff excerpts, and separate supported and experimentally verified classifications. Report joins require matching intervention SHA, the same repository, reachable baseline and suite revisions, and a valid completed observation.
+
+Verified in Edge on ItsDangerous at 672971d66a2ef9f85151e53283113f33d642dabd:
+
+| Issue and PR | Pinned code evidence | Verified paired evidence |
+| --- | --- | --- |
+| [Issue #150](https://github.com/pallets/itsdangerous/issues/150) → [PR #151](https://github.com/pallets/itsdangerous/pull/151) | [timed.py at merge 1a9b8d1](https://github.com/pallets/itsdangerous/blob/1a9b8d1f9968eb248bda69f39d373a6330b692ba/src/itsdangerous/timed.py#L3) | Omission report d3951e52014b4874945c4b27e2449b03, original passed, alternative failed 98 of 415 cases. An earlier-fix report was also returned and labeled separately. |
+| [Issue #146](https://github.com/pallets/itsdangerous/issues/146) → [PR #152](https://github.com/pallets/itsdangerous/pull/152) | [_json.py at merge 981ade6](https://github.com/pallets/itsdangerous/blob/981ade6e73ff9ce420aa29143039de0aaccb9770/src/itsdangerous/_json.py#L1) | Reversal report a64abaa885034d499d50ff79a5a2ad9d, both snapshots passed all 415 cases. |
+
+Cross-checked the PR merge SHAs against GitHub, merge ancestry against local Git, and paired counts against the saved reports. Both report links reopened from the dashboard. A pre-closure revision returned no chain. An unrelated file produced an incomplete answer without a fabricated code citation. Automated coverage checks that unrelated interventions and future test suites cannot join a historical chain. The Docker-enabled project suite passed 23 tests with one opt-in test skipped. Ruff, JavaScript syntax and git diff --check passed.

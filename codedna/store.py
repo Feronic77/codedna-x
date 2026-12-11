@@ -224,3 +224,16 @@ class Store:
                 {"report_id": report, "counts": json.loads(counts), "exit_code": code}
                 for report, counts, code in rows
             ]
+
+    def reports_for_intervention(self, key, sha):
+        with self.db() as db:
+            rows = db.execute(
+                "SELECT id, COALESCE(json_extract(body, '$.intervention'), 'omit')"
+                " FROM experiment_reports WHERE repository_id=? AND ("
+                " json_extract(body, '$.omitted')=? OR json_extract(body, '$.fix')=?"
+                " OR json_extract(body, '$.decision.commit')=?)"
+                " ORDER BY CASE WHEN json_extract(body, '$.mode')='pytest' THEN 0 ELSE 1 END,"
+                " rowid DESC LIMIT 20",
+                (key, sha, sha, sha),
+            )
+            return list(rows)
