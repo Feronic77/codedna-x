@@ -4,6 +4,19 @@ from codedna.replay import experiment
 from codedna.store import Store, git, out
 
 
+def test_opt_in_merge_omission(history, tmp_path):  # noqa: F811
+    source, commits = history
+    store = Store(tmp_path / "state")
+    repo, head = store.resolve(store.ingest(str(source))["id"])
+    tree = out(repo, "rev-parse", f"{commits[0]}^{{tree}}")
+    merge = out(repo, "commit-tree", tree, "-p", head, "-p", commits[0], "-m", "Merge")
+    assert experiment(repo, merge, merge)["status"] == "Unsupported history"
+    result = experiment(repo, merge, merge, omit_merge=True)
+    assert result["status"] == "Reconstructed"
+    assert result["alternative"] == result["omission_base"] == head
+    assert result["changed"] == ["invoice.py", "price.py"]
+
+
 def test_omit(history, tmp_path):  # noqa: F811
     source, ids = history
     before = fingerprint(source)

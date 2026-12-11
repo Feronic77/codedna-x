@@ -1,5 +1,6 @@
 """Feed bounded regular blobs into a disposable Linux container over stdin."""
 
+import hashlib
 import io
 import os
 import shutil
@@ -19,15 +20,21 @@ with tarfile.open(fileobj=sys.stdin.buffer, mode='r|*') as archive:
 sys.path.insert(0, '/tmp')
 suite = unittest.defaultTestLoader.discover('tests')
 if not suite.countTestCases(): sys.exit(5)
-sys.exit(0 if unittest.TextTestRunner().run(suite).wasSuccessful() else 1)
+result = unittest.TextTestRunner().run(suite)
+sys.exit(6 if result.errors else 0 if result.wasSuccessful() else 1)
 """
 
 
-def package(repo, base, state):
+def package(repo, base, state, *, probe=None):
     buf = io.BytesIO()
     total = 0
     with tarfile.open(fileobj=buf, mode="w") as tar:
         for commit, suite in ((state, False), (base, True)):
+            if suite and probe is not None:
+                info = tarfile.TarInfo("tests/test_codedna_probe.py")
+                info.size = len(probe)
+                tar.addfile(info, io.BytesIO(probe))
+                continue
             for name, oid, size in files(repo, commit):
                 path = PurePosixPath(name)
                 if path.is_absolute() or ".." in path.parts or "\\" in name:
@@ -43,7 +50,7 @@ def package(repo, base, state):
     return buf.getvalue()
 
 
-def paired(repo, head, alternative):
+def paired(repo, head, alternative, *, probe=None):
     if os.getenv("CODEDNA_ENABLE_TESTS") != "1" or not shutil.which("docker"):
         return {
             "status": "Unavailable",
@@ -59,15 +66,19 @@ def paired(repo, head, alternative):
     )
     if inspected.returncode or not inspected.stdout.startswith("linux sha256:"):
         return {"status": "Unavailable", "reason": "Local Linux image required"}
-    if not any(
+    if probe is None and not any(
         p.startswith("tests/test") and p.endswith(".py")
         for p, _, _ in files(repo, head)
     ):
         return {"status": "No baseline unittest suite"}
     digest = inspected.stdout.split()[1]
-    report = {"status": "Completed", "image": digest, "suite_commit": head}
+    report = {"status": "Completed", "image": digest}
+    if probe is None:
+        report["suite_commit"] = head
+    else:
+        report["probe_sha256"] = hashlib.sha256(probe).hexdigest()
     for label, rev in (("baseline", head), ("alternative", alternative)):
-        payload = package(repo, head, rev)
+        payload = package(repo, head, rev, probe=probe)
         name = "codedna-" + uuid.uuid4().hex
         command = [
             "docker",
@@ -96,6 +107,7 @@ def paired(repo, head, alternative):
             BOOT,
         ]
         start = time.monotonic()
+        run_status = None
         try:
             run = subprocess.run(
                 command,
@@ -105,8 +117,9 @@ def paired(repo, head, alternative):
                 stderr=subprocess.DEVNULL,
                 timeout=45,
             )
-            status = {0: "Passed", 1: "Failed", 5: "No tests"}.get(
-                run.returncode, "Runner error"
+            run_status = run.returncode
+            status = {0: "Passed", 1: "Failed", 5: "No tests", 6: "Test error"}.get(
+                run_status, "Runner error"
             )
         except subprocess.TimeoutExpired:
             status = "Timed out"
@@ -121,4 +134,6 @@ def paired(repo, head, alternative):
             "status": status,
             "seconds": round(time.monotonic() - start, 3),
         }
+        if run_status is not None:
+            report[label]["exit_code"] = run_status
     return report

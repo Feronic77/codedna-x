@@ -5,7 +5,7 @@ from .analysis import revision, snapshot
 from .store import git, out
 
 
-def experiment(repo, head, omit, runner=None):
+def experiment(repo, head, omit, runner=None, *, omit_merge=False):
     revision(repo, head, omit)
     parents = out(repo, "show", "-s", "--format=%P", omit).split()
     later = out(
@@ -17,7 +17,13 @@ def experiment(repo, head, omit, runner=None):
         "replay": [],
         "tests": {"status": "Not run"},
     }
-    if len(parents) != 1 or any(len(row.split()) != 2 for row in later):
+    if len(parents) == 2 and omit_merge:
+        if omit not in out(repo, "rev-list", "--first-parent", head).splitlines():
+            return dict(report, status="Unsupported history")
+        report["omission_base"] = parents[0]
+    elif len(parents) != 1:
+        return dict(report, status="Unsupported history")
+    if any(len(row.split()) != 2 for row in later):
         return dict(report, status="Unsupported history")
     with TemporaryDirectory() as tmp:
         lab = Path(tmp)

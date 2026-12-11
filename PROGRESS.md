@@ -118,3 +118,11 @@ Live validation exercised the Q&A API on pallets/itsdangerous at 672971d66a2ef9f
 | [#370](https://github.com/pallets/itsdangerous/issues/370) | [#371](https://github.com/pallets/itsdangerous/pull/371) | [1e9550e9c30a1a9c346fed78815c4b23573ffb73](https://github.com/pallets/itsdangerous/commit/1e9550e9c30a1a9c346fed78815c4b23573ffb73) |
 
 For issue #150, GitHub recorded closure at 2020-04-17 16:10:20 UTC. The API abstained at the parent 3703fbdedd13b2630dd9be75a3638408c193765d and at merge SHA 1a9b8d1f9968eb248bda69f39d373a6330b692ba, whose Git committer timestamp was 16:10:19 UTC. It returned the chain at descendant c30678d19e37011890e2374cca04f7789e101793 at 16:11:48 UTC. Issue #237 abstained because GitHub recorded no closer, despite a PR cross-reference. Local regression coverage verified reopen, manual closure, and unreachable merge behavior. The local suite passed 13 tests and skipped two opt-in integrations. Ruff and JavaScript syntax checks passed.
+
+## Real-repository investigation · 2026-12-11
+
+CodeDNA X traced [ItsDangerous issue #150](https://github.com/pallets/itsdangerous/issues/150) through [PR #151](https://github.com/pallets/itsdangerous/pull/151) to merge SHA 1a9b8d1f9968eb248bda69f39d373a6330b692ba. The original merge tree passed the focused timezone-awareness unittest in 1.110 s (exit 0). Omitting that merge at the same boundary reconstructed its first parent 3703fbdedd13b2630dd9be75a3638408c193765d and failed the same assertion in 1.047 s (exit 1). Both runs used identical investigator-authored probe bytes and the same restricted Linux image. This was a one-behavior probe.
+
+At downstream baseline c30678d19e37011890e2374cca04f7789e101793, replay after the omission stopped at a CHANGES.rst conflict. The downstream experiment produced no paired test outcome. The investigation script uses an explicit Python-side opt-in for first-parent omission of a two-parent merge and verifies that imported refs stay unchanged. See [the cited investigation report](docs/itsdangerous-issue-150-investigation.md) for immutable links, image and probe digests, and reproduction instructions.
+
+Ruff and git diff --check passed. The local suite with Docker integration enabled passed 15 tests and skipped the opt-in Ollama test.
