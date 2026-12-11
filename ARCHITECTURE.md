@@ -16,3 +16,9 @@ SQLite registry schema: repositories(id TEXT PRIMARY KEY, name TEXT, head TEXT).
 | POST | /api/repositories/{id}/experiments | Omit a commit and compare both resulting trees |
 
 A single FastAPI service and SQLite fit the local machine and keep setup tractable. Browser assets are bundled separately. Ollama and Docker remain optional. Prefer qwen3:4b and all-minilm on the 8 GiB NVIDIA GPU. Use a smaller quantized model or the extractive mode when memory is constrained. Confirm GPU residency using ollama ps after provisioning. model availability and throughput need measurement on the actual machine.
+
+### GitHub records in Q&A
+
+Public GitHub imports expose issue and pull request title lookups through the existing ask endpoint. Try “What is issue #137 about?” or “Find pull requests about slsa provenance” in the matching repository. GitHub results carry the record type, number, title, canonical URL and creation, update and observation timestamps. The application constructs repository-scoped links and compares them with GitHub's returned URLs. Source citations continue to use commit IDs and source lines.
+
+At the imported head, GitHub records reflect the live API response. For an older selected revision, a record is shown only if its creation and last update precede or equal that revision's committer timestamp. This conservative cutoff can omit older records edited since then. GitHub queries use unauthenticated public endpoints and return up to five matching titles. Topic searches send the repository slug and up to eight query words to GitHub. Titles are displayed as text and kept out of the local embedding pipeline.

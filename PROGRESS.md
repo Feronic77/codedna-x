@@ -72,3 +72,22 @@ Local suite passed 11 tests and skipped two opt-in integrations. The live Ollama
 The upstream rerun used the same 10 labels at itsdangerous commit 672971d66a2ef9f85151e53283113f33d642dabd. In each mode, 5/5 answerable questions ranked the labeled definition first both before and after. Correct abstentions improved from 0/5 before the check to 5/5 with the initial check and stayed at 5/5 after the fix. All five final citations per mode match the definition at the cited Git source line. The upstream cases focus on exact symbol lookups and unsupported requests. The pricing vocabulary was informed by the invoice fixture, so these small evaluations leave broader paraphrase accuracy unmeasured.
 
 Raw local outputs are retained in .codedna/evidence-2026-12-11. With Ollama running, reproduce the invoice run with uv run python -m evaluation.compare and the upstream run with uv run python -m evaluation.external .codedna/external-evaluation.json.
+
+## GitHub issue and pull request evidence · 2026-12-11
+
+Repository Q&A now supports explicit public GitHub record lookups by number and topic searches across titles. Results show type, number, title, a clickable canonical link, and timestamps. The head view reports live records. Historical views conservatively exclude records created or updated after the selected commit. Bodies, comments, reviews, and causal claims about what fixed an issue are outside this milestone.
+
+Live validation exercised POST /api/repositories/{id}/ask with pallets/itsdangerous at imported head 672971d66a2ef9f85151e53283113f33d642dabd.
+
+| Query | Result |
+| --- | --- |
+| What is issue #137 about? | Issue #137, TimestampSigner writes local-time timestamps and reads them as UTC |
+| Find issues about local-time timestamps | Issue #137 |
+| What is PR #408 about? | Pull request #408, remove slsa provenance |
+| Find pull requests about slsa provenance | Pull request #408 |
+| Issue #137 at the root b393ac71cb83e67b037b5766a765b9138fbd15e5 | Insufficient evidence |
+| Ask for #408 as an issue | Insufficient evidence |
+| Ask for nonexistent issue #99999999 | Insufficient evidence |
+
+All four citation occurrences matched the corresponding GitHub issue or pull request detail endpoint on number, title, URL, creation timestamp and update timestamp. Links: https://github.com/pallets/itsdangerous/issues/137 and https://github.com/pallets/itsdangerous/pull/408.
+An Edge smoke test rendered the verified pull request as a clickable dashboard link. The local suite passed 12 tests and skipped two opt-in integrations. Ruff and the JavaScript syntax check passed.

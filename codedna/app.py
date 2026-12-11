@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .analysis import revision, snapshot, timeline
+from .github_evidence import lookup
 from .replay import experiment
 from .retrieve import ask
 from .sandbox import paired
@@ -81,7 +82,11 @@ def graph(key: str, commit: str | None = None):
 @app.post("/api/repositories/{key}/ask")
 def question(key: str, body: Question):
     repo, head = registry().resolve(key)
-    return ask(repo, revision(repo, head, body.commit), body.query, body.hybrid)
+    selected = revision(repo, head, body.commit)
+    github = lookup(repo, selected, body.query, historical=selected != head)
+    if github is not None:
+        return github
+    return ask(repo, selected, body.query, body.hybrid)
 
 
 @app.post("/api/repositories/{key}/experiments")
