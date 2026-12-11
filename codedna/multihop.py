@@ -4,12 +4,17 @@ import re
 from pathlib import PurePosixPath
 
 from .analysis import redact
+from .code_trace import discover
 from .decisions import trace
 from .store import git
 from .verifier import SUPPORTED, UNKNOWN, VERIFIED, paired_observation
 
 ISSUE = re.compile(r"\bissue\s*#([1-9][0-9]{0,8})\b", re.IGNORECASE)
 PATH = re.compile(r"(?:[\w.-]+/)*[\w.-]+\.py\b")
+TRACE_TARGET = re.compile(
+    r"\btrace\s+(?:the\s+)?(?:function\s+|file\s+)?[`\"]?([\w.]+)", re.IGNORECASE
+)
+QUALIFIED = re.compile(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b")
 
 
 def _answer(text, chains=(), *, complete=False):
@@ -69,19 +74,52 @@ def _code_node(repo, decision, file):
 def ask_chain(repo, selected, store, key, query, *, historical):
     issue = ISSUE.search(query)
     paths = set(PATH.findall(query))
-    if not issue or not (
+    names = list(
+        dict.fromkeys(
+            name for name in QUALIFIED.findall(query) if not name.endswith(".py")
+        )
+    )
+    if not (
         re.search(
             r"\b(?:trace|citation chain|multi-hop|paired tests?|experiments?|test results?)\b",
             query,
             re.IGNORECASE,
         )
         or (paths and re.search(r"\b(?:link|changed|change)\b", query, re.IGNORECASE))
+        or (
+            (paths or names)
+            and re.search(r"\b(?:issue|pull request)\b", query, re.IGNORECASE)
+            and re.search(r"\b(?:commit|tests?|changed)\b", query, re.IGNORECASE)
+        )
     ):
         return None
     if len(set(ISSUE.findall(query))) > 1:
         return _answer("Select one GitHub issue to trace at a time.")
-    number = int(issue[1])
-    finding = trace(repo, selected, number, historical=historical)
+    code = None
+    if issue:
+        number = int(issue[1])
+        finding = trace(repo, selected, number, historical=historical)
+    else:
+        if len(names) > 1 or len(paths) > 1:
+            return _answer("Select one Python file or function to trace at a time.")
+        target = TRACE_TARGET.search(query)
+        symbol = (
+            names[0]
+            if names
+            else target[1].rstrip(".")
+            if target and not paths
+            else None
+        )
+        if not paths and not symbol:
+            return None
+        finding, code, reason = discover(
+            repo, selected, paths, symbol, store, key, historical=historical
+        )
+        if not finding:
+            return _answer(reason)
+        number = finding["issue"]
+        if code:
+            paths = {code["path"]}
     if "chain" not in finding:
         return _answer(finding["reason"])
     chain = finding["chain"]
@@ -122,8 +160,8 @@ def ask_chain(repo, selected, store, key, query, *, historical):
     chains = [
         {
             "classification": SUPPORTED,
-            "text": f"The closing merge changed {item['path']}.",
-            "nodes": [*prefix, _code_node(repo, decision, item)],
+            "text": f"The closing merge changed {code['text'] if code else item['path']}.",
+            "nodes": [*prefix, code or _code_node(repo, decision, item)],
         }
         for item in files[:5]
     ]

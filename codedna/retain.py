@@ -27,7 +27,7 @@ def _source(repo, commit, path):
     return mode, oid, git(repo, "cat-file", "blob", oid).stdout
 
 
-def _function(tree, symbol):
+def resolve_function(tree, symbol):
     scope = tree.body
     parents, name = symbol.split(".")[:-1], symbol.split(".")[-1]
     for parent in parents:
@@ -81,7 +81,7 @@ def retain_function(repo, baseline, previous, path, symbol, runner=None):
         current_encoding = tokenize.detect_encoding(io.BytesIO(current).readline)[0]
         old_encoding = tokenize.detect_encoding(io.BytesIO(old).readline)[0]
         target, donor = (
-            _function(ast.parse(source), symbol) for source in (current, old)
+            resolve_function(ast.parse(source), symbol) for source in (current, old)
         )
     except (SyntaxError, RecursionError) as exc:
         raise ValueError("Both source files must parse as Python") from exc
