@@ -112,13 +112,46 @@ def ask_chain(repo, selected, store, key, query, *, historical):
         )
         if not paths and not symbol:
             return None
-        finding, code, reason = discover(
+        findings, reason = discover(
             repo, selected, paths, symbol, store, key, historical=historical
         )
-        if not finding:
+        if not findings:
             return _answer(reason)
+        if len(findings) > 1:
+            chains = []
+            choices = []
+            for match, match_code in findings:
+                path = match["trace_path"]
+                issue_number = match["issue"]
+                result = _render_trace(
+                    repo, selected, store, key, match, issue_number, {path}, match_code
+                )
+                chains.extend(result["chains"])
+                choices.append(
+                    {
+                        "issue": issue_number,
+                        "path": path,
+                        "subject": match["decision"].get("subject", ""),
+                        "pull_request": match["chain"]["closing_pull_request"][
+                            "number"
+                        ],
+                    }
+                )
+            return {
+                **_answer(
+                    "Several verified changes matched this file. Choose an issue or ask "
+                    "about a specific function to narrow the trace.",
+                    chains,
+                ),
+                "trace_choices": choices,
+            }
+        ((finding, code),) = findings
         number = finding["issue"]
         paths = {finding["trace_path"]}
+    return _render_trace(repo, selected, store, key, finding, number, paths, code)
+
+
+def _render_trace(repo, selected, store, key, finding, number, paths, code):
     if "chain" not in finding:
         return _answer(finding["reason"])
     chain = finding["chain"]

@@ -3,6 +3,7 @@
 import argparse
 import gc
 import json
+import re
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -87,26 +88,46 @@ def rename_fixture(store, repo, label, slug):
     mode, _, blob = entry.split("\t")[0].split()
     git(local, "update-index", "--force-remove", "--", old)
     git(local, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{new}")
-    tree = out(local, "write-tree")
     stamp = int(out(local, "show", "-s", "--format=%ct", revision)) + 1
-    identity = f"CodeDNA benchmark <benchmark@localhost> {stamp} +0000"
-    commit = (
-        git(
-            local,
-            "hash-object",
-            "-w",
-            "-t",
-            "commit",
-            "--stdin",
-            input_bytes=(
-                f"tree {tree}\nparent {revision}\nauthor {identity}\n"
-                f"committer {identity}\n\nMove the benchmark Python file\n"
-            ).encode(),
+
+    def commit_index(parent, timestamp, message):
+        tree = out(local, "write-tree")
+        identity = f"CodeDNA benchmark <benchmark@localhost> {timestamp} +0000"
+        return (
+            git(
+                local,
+                "hash-object",
+                "-w",
+                "-t",
+                "commit",
+                "--stdin",
+                input_bytes=(
+                    f"tree {tree}\nparent {parent}\nauthor {identity}\n"
+                    f"committer {identity}\n\n{message}\n"
+                ).encode(),
+            )
+            .stdout.decode()
+            .strip()
         )
+
+    commit = commit_index(revision, stamp, "Move the benchmark Python file")
+    scope, name = label["symbol"].rsplit(".", 1)
+    renamed = name + "_renamed"
+    body = git(local, "cat-file", "blob", blob).stdout
+    edited, count = re.subn(
+        rb"(?m)^(\s*def )" + name.encode() + rb"(?=\()",
+        rb"\g<1>" + renamed.encode(),
+        body,
+    )
+    assert count == 1
+    edited_blob = (
+        git(local, "hash-object", "-w", "--stdin", input_bytes=edited)
         .stdout.decode()
         .strip()
     )
-    git(local, "update-ref", "HEAD", commit)
+    git(local, "update-index", "--add", "--cacheinfo", f"{mode},{edited_blob},{new}")
+    rename_commit = commit_index(commit, stamp + 1, "Rename the benchmark function")
+    git(local, "update-ref", "HEAD", rename_commit)
     item = store.ingest(str(local))
     managed, _ = store.resolve(item["id"])
     git(managed, "config", "remote.origin.url", slug)
@@ -116,9 +137,15 @@ def rename_fixture(store, repo, label, slug):
         (
             ("renamed-file", commit, f"Trace {new} to paired test results", "code"),
             (
-                "renamed-function",
+                "moved-function",
                 commit,
                 f"Trace {label['symbol']} to paired test results",
+                "code",
+            ),
+            (
+                "renamed-function",
+                rename_commit,
+                f"Trace {scope}.{renamed} to paired test results",
                 "code",
             ),
         ),
@@ -135,9 +162,19 @@ def score(repo, label, slug, case, answer):
     ]
     closure = [*prefix]
     valid = []
+    file_only = name in {"file", "renamed-file"}
+    required_issues = {label["issue"]}
+    if file_only and label["name"] == "itsdangerous":
+        required_issues.add(347)
+    seen_issues = set()
     for chain in answer.get("chains", []):
         nodes = chain["nodes"]
         links = [(node["kind"], node.get("url")) for node in nodes]
+        if file_only:
+            valid.append(audit_file_chain(repo, label, slug, nodes))
+            if valid[-1]:
+                seen_issues.add(int(nodes[0]["url"].rsplit("/", 1)[-1]))
+            continue
         if links == closure:
             valid.append(expected == "closure")
             continue
@@ -166,6 +203,14 @@ def score(repo, label, slug, case, answer):
         )
     abstained = answer["classification"] == UNKNOWN
     chains_correct = not valid if expected == "none" else bool(valid) and all(valid)
+    if file_only:
+        choices = answer.get("trace_choices", [])
+        chains_correct = chains_correct and required_issues <= seen_issues
+        if len(seen_issues) > 1:
+            chains_correct = (
+                chains_correct
+                and {choice["issue"] for choice in choices} == seen_issues
+            )
     return {
         "case": name,
         "revision": revision,
@@ -176,11 +221,60 @@ def score(repo, label, slug, case, answer):
         "correct_chains": sum(valid),
         "returned_chains": len(valid),
         "answer": answer["answer"],
+        "trace_choices": answer.get("trace_choices", []),
         "citations": [
             [{"kind": node["kind"], "url": node.get("url")} for node in chain["nodes"]]
             for chain in answer.get("chains", [])
         ],
     }
+
+
+def audit_file_chain(repo, label, slug, nodes):
+    if [node["kind"] for node in nodes] != ["issue", "pull_request", "commit", "code"]:
+        return False
+    issue, pull, commit, code = nodes
+    number = issue["url"].removeprefix(f"{slug}/issues/")
+    pr = pull["url"].removeprefix(f"{slug}/pull/")
+    if not number.isdecimal() or not pr.isdecimal():
+        return False
+    if issue["text"] != f"Issue #{number}" or pull["text"] != f"PR #{pr}":
+        return False
+    sha = code["commit"]
+    if (
+        commit["text"] != sha
+        or commit["url"] != f"{slug}/commit/{sha}"
+        or code["path"] != label["path"]
+    ):
+        return False
+    if int(number) == label["issue"] and (int(pr), sha) != (
+        label["pr"],
+        label["merge"],
+    ):
+        return False
+    if (
+        label["name"] == "itsdangerous"
+        and number == "347"
+        and (pr, sha) != ("374", "385c0eb7501b121b1fddafe19c547073f5a458a0")
+    ):
+        return False
+    if git(
+        repo, "merge-base", "--is-ancestor", sha, label["revision"], check=False
+    ).returncode:
+        return False
+    path = label["path"]
+    if out(repo, "diff", "--name-only", sha + "^1", sha, "--", path) != path:
+        return False
+    source = out(repo, "show", f"{sha}:{path}").splitlines()
+    root = f"{slug}/blob/{sha}/{quote(path)}"
+    suffix = code["url"].removeprefix(root)
+    return bool(source) and (
+        not suffix
+        or (
+            suffix.startswith("#L")
+            and suffix[2:].isdigit()
+            and 1 <= int(suffix[2:]) <= len(source)
+        )
+    )
 
 
 def evaluate():

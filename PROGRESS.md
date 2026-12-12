@@ -471,3 +471,36 @@ Run `uv run python -m evaluation.risk_backtest .codedna/risk-backtest.json` to r
 Both selected files ranked higher with the risk heuristic. These two previously investigated fixes form a retrospective pilot. Broad predictive validation requires a larger, independently labeled set of future defect windows and comparison files.
 
 Verification passed with 34 project tests, one opt-in Ollama skip, and the existing TestClient deprecation warning. Ruff, JavaScript syntax, and Git whitespace checks passed. The live benchmark artifacts are `.codedna/history-trace-full-before.json` and `.codedna/history-trace-after.json`. The coverage observation is `.codedna/coverage-dashboard.json` and the ranking pilot is `.codedna/risk-backtest.json`. Next, expand the independently labeled evaluation set and add tests for changes to function names before broadening lineage rules.
+
+## v0.2.0 candidate · ambiguous traces and function renames · 2026-12-12
+
+### Trace choices and function history
+
+File-only traces return up to five distinct verified closing chains from at most 12 PR candidates, with an explicit ambiguity result when several choices match. Selecting an issue in the dashboard keeps the repository and revision and submits an issue-scoped trace. The initial three-choice limit excluded the fourth verified ItsDangerous change, issue #150. The revised limit covers it and keeps the query bounded. Function-specific retrieval keeps its focused result.
+
+A function rename is accepted within the same module or class scope when the old definition disappeared and the complete parsed definition matches uniquely on both sides once its name is ignored. Copies, duplicate implementations and scope changes stop this part of the history search. Tests cover the positive rename, duplicate predecessors and successors, and copies. On both upstream histories the benchmark adds a controlled file move and a separate function rename without executing imported code.
+
+In Edge at ItsDangerous revision `672971d66a2ef9f85151e53283113f33d642dabd`, the file-only trace showed choices for [issue #150 and PR #151](https://github.com/pallets/itsdangerous/pull/151) and [issue #347 and PR #374](https://github.com/pallets/itsdangerous/pull/374). Selecting #150 removed unrelated chains. The function query directly cited [the original declaration at line 30](https://github.com/pallets/itsdangerous/blob/1a9b8d1f9968eb248bda69f39d373a6330b692ba/src/itsdangerous/timed.py#L30). The blank report registry correctly left the experimental outcome unverified.
+
+### Expanded change-risk check
+
+Scored six manually selected defect targets at each fix's first parent. Compared the unchanged heuristic with churn alone across candidate production modules and retained rank intervals for ties. The heuristic placed three targets higher and tied on the other three. This check used known fixes, so it provides no estimate of future defect probabilities.
+
+| Fix | Heuristic rank | Churn-only rank |
+| --- | ---: | ---: |
+| [Click #3769](https://github.com/pallets/click/pull/3769) | 5 / 44 | 8 / 44 |
+| [ItsDangerous #151](https://github.com/pallets/itsdangerous/pull/151) | 4 / 12 | 6 / 12 |
+| [pytest #13976](https://github.com/pytest-dev/pytest/pull/13976) | 7 / 146 | 7 / 146 |
+| [pytest #14098](https://github.com/pytest-dev/pytest/pull/14098) | 10 / 146 | 20–146 / 146 |
+| [Requests #7309](https://github.com/psf/requests/pull/7309) | 1 / 27 | 1 / 27 |
+| [Requests #2754](https://github.com/psf/requests/pull/2754) | 1 / 83 | 1 / 83 |
+
+Reproduce with `uv run python -m evaluation.risk_backtest .codedna/risk-backtest-v02.json`. The output includes each pinned fix and scoring revision. The pytest analysis emitted warnings about invalid escape sequences in upstream source while parsing it as data.
+
+### Candidate verification
+
+The Docker-enabled local suite passed 35 tests, with one opt-in Ollama skip and the existing Starlette TestClient warning. Locked dependency sync, Ruff, JavaScript syntax and Git whitespace checks passed. Docker Compose served the dashboard and returned a freshly seeded invoice repository at `77b5ae23500eb4b126d9a2f49bd1c42a78ed61ca`. The existing CI HTTP retry handled an empty startup response. [Draft release notes](docs/release-v0.2.0.md)
+
+Hosted CI for this candidate requires pushing the candidate commit to a remote. The public v0.1.0 release remains the published version.
+
+The final live trace benchmark passed 18 of 18 cases under the updated labels. Both controlled function renames passed, all six negative controls passed, and all 18 questions abstained on missing paired test outcomes. ItsDangerous file questions required both target chains. The earlier 16-case strict-label scores used different expectations for file-only results and cannot be compared directly. Full results are in `.codedna/history-trace-v02-final.json`.

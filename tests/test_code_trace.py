@@ -1,3 +1,4 @@
+import ast
 from urllib.error import URLError
 
 from codedna import code_trace
@@ -52,9 +53,10 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
 
     monkeypatch.setattr(code_trace, "_get", pull)
     monkeypatch.setattr(code_trace, "trace", trace)
-    evidence, symbol, reason = code_trace.discover(
+    hits, reason = code_trace.discover(
         repo, head, set(), "Signer.convert", store, key, historical=False
     )
+    ((evidence, symbol),) = hits
     assert reason is None and evidence["decision"]["commit"] == change
     assert symbol["url"].endswith(f"{change}/module.py#L2")
     assert symbol["changes"] == ["-        return 0", "+        return 1"]
@@ -63,10 +65,55 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
         raise URLError("offline")
 
     monkeypatch.setattr(code_trace, "_get", offline)
-    result, _, reason = code_trace.discover(
+    file.write_text(
+        file.read_text(encoding="utf-8").replace("def convert(", "def renamed("),
+        encoding="utf-8",
+    )
+    git(source, "add", "module.py")
+    git(source, "commit", "-m", "Rename conversion")
+    renamed = store.ingest(str(source))
+    renamed_repo, renamed_head = store.resolve(renamed["id"])
+    git(
+        renamed_repo,
+        "config",
+        "remote.origin.url",
+        "https://github.com/demo/example.git",
+    )
+    monkeypatch.setattr(code_trace, "_get", pull)
+    hits, reason = code_trace.discover(
+        renamed_repo,
+        renamed_head,
+        set(),
+        "Signer.renamed",
+        store,
+        renamed["id"],
+        historical=False,
+    )
+    ((evidence, symbol),) = hits
+    assert reason is None and evidence["decision"]["commit"] == change
+    assert symbol["text"] == "Signer.convert · module.py"
+
+    monkeypatch.setattr(code_trace, "_get", offline)
+    result, reason = code_trace.discover(
         repo, head, set(), "Signer.convert", store, key, historical=False
     )
-    assert result is None and "No closing issue" in reason
+    assert result == [] and "No closing issue" in reason
+
+
+def test_symbol_rename_rejects_copies_and_ambiguous_predecessors():
+    old = "def old(): return 1\n"
+    new = "def new(): return 1\n"
+    duplicate = "def duplicate(): return 1\n"
+
+    def previous(before, after):
+        return code_trace._previous_symbol(
+            (ast.parse(before), []), (ast.parse(after), []), "new"
+        )
+
+    assert previous(old, new) == "old"
+    assert previous(old, old + new) is None
+    assert previous(old + duplicate, new) is None
+    assert previous(old, new + duplicate) is None
 
 
 def test_path_history_crosses_exact_move_but_stops_at_copy(tmp_path):

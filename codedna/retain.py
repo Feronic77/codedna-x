@@ -27,9 +27,8 @@ def _source(repo, commit, path):
     return mode, oid, git(repo, "cat-file", "blob", oid).stdout
 
 
-def resolve_function(tree, symbol):
+def function_scope(tree, parents):
     scope = tree.body
-    parents, name = symbol.split(".")[:-1], symbol.split(".")[-1]
     for parent in parents:
         matches = [
             node
@@ -39,6 +38,12 @@ def resolve_function(tree, symbol):
         if len(matches) != 1:
             raise ValueError("Class path is missing or ambiguous")
         scope = matches[0].body
+    return scope
+
+
+def resolve_function(tree, symbol):
+    *parents, name = symbol.split(".")
+    scope = function_scope(tree, parents)
     matches = [
         node
         for node in scope

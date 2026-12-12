@@ -37,6 +37,23 @@ function renderEvidenceChains(answer, panel){
     const summary=document.createElement('p');
     summary.textContent=answer.answer;
     panel.append(summary);
+    if(answer.trace_choices?.length){
+        const choices=document.createElement('ul');
+        for(const choice of answer.trace_choices){
+            const item=document.createElement('li');
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent='Trace issue #'+choice.issue+' (PR #'+choice.pull_request+')';
+            button.onclick=()=>{
+                el('query').value='Trace issue #'+choice.issue+' through '+choice.path+' to paired test results';
+                el('ask').requestSubmit();
+            };
+            item.append(button);
+            if(choice.subject)item.append(' · '+choice.subject);
+            choices.append(item);
+        }
+        panel.append(choices);
+    }
     for(const chain of answer.chains){
         const entry=document.createElement('details');
         entry.open=true;

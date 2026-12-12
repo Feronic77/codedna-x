@@ -2,6 +2,7 @@
 
 import ast
 import re
+from copy import copy
 from difflib import unified_diff
 from pathlib import PurePosixPath
 from urllib.error import URLError
@@ -10,11 +11,12 @@ from urllib.parse import quote
 from .analysis import redact, snapshot
 from .decisions import trace
 from .github_evidence import REMOTE, _get
-from .retain import resolve_function
+from .retain import function_scope, resolve_function
 from .store import git
 
 HISTORY_LIMIT = 60
 PR_LIMIT = 12
+FILE_MATCH_LIMIT = 5
 PR_HINT = re.compile(
     r"^Merge pull request #([1-9][0-9]{0,8})\b|\(#([1-9][0-9]{0,8})\)$"
 )
@@ -92,24 +94,90 @@ def _path_history(repo, selected, current_path):
         field = next(fields, b"")
 
 
-def _definition(repo, revision, path, symbol):
+def _read_python(repo, revision, path):
     known = git(repo, "cat-file", "-s", f"{revision}:{path}", check=False)
     if known.returncode or int(known.stdout) > 250000:
         return None
     try:
         content = git(repo, "cat-file", "blob", f"{revision}:{path}").stdout
-        node = resolve_function(ast.parse(content), symbol)
+        return ast.parse(content), content.decode("utf-8", "replace").splitlines()
     except (SyntaxError, RecursionError, ValueError):
+        return None
+
+
+def _definition(source, symbol):
+    if source is None:
+        return None
+    tree, lines = source
+    try:
+        node = resolve_function(tree, symbol)
+    except ValueError:
         return None
     body = node.body
     if ast.get_docstring(node, clean=False) is not None:
         body = body[1:]
-    lines = content.decode("utf-8", "replace").splitlines()
     return (
         node.lineno,
         [ast.dump(statement) for statement in body],
         lines[node.lineno - 1 : node.end_lineno],
     )
+
+
+def _previous_symbol(before, after, symbol):
+    if before is None or after is None:
+        return None
+    parents = symbol.split(".")[:-1]
+    try:
+        previous = function_scope(before[0], parents)
+        current = function_scope(after[0], parents)
+        target = resolve_function(after[0], symbol)
+    except ValueError:
+        return None
+
+    def fingerprint(node):
+        unnamed = copy(node)
+        unnamed.name = ""
+        return ast.dump(unnamed)
+
+    def functions(scope):
+        return [
+            node
+            for node in scope
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
+
+    shape = fingerprint(target)
+    predecessors = [node for node in functions(previous) if fingerprint(node) == shape]
+    successors = [node for node in functions(current) if fingerprint(node) == shape]
+    if len(predecessors) != 1 or successors != [target]:
+        return None
+    old = predecessors[0]
+    if any(getattr(node, "name", None) == old.name for node in current):
+        return None
+    if sum(getattr(node, "name", None) == old.name for node in previous) != 1:
+        return None
+    return ".".join([*parents, old.name])
+
+
+def _function_history(repo, selected, path, symbol):
+    for sha, subject, current_path, previous_path in _path_history(
+        repo, selected, path
+    ):
+        current = _read_python(repo, sha, current_path)
+        after = _definition(current, symbol)
+        if after is None:
+            return
+        previous = _read_python(repo, sha + "^1", previous_path)
+        before = _definition(previous, symbol)
+        if before is None:
+            old_symbol = _previous_symbol(previous, current, symbol)
+            if old_symbol:
+                symbol = old_symbol
+                continue
+        if before is None or before[1] != after[1]:
+            yield sha, subject, current_path, symbol, before, after
+        if before is None:
+            return
 
 
 def _pull_issues(slug, number, sha):
@@ -142,44 +210,45 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
             not any(
                 item["name"] == symbol.rsplit(".", 1)[-1] for item in node["symbols"]
             )
-            or not _definition(repo, selected, path, symbol)
+            or not _definition(_read_python(repo, selected, path), symbol)
         ):
             continue
         candidates.append(path)
     if len(candidates) != 1:
         return (
-            None,
-            None,
+            [],
             "The Python file or function is missing or ambiguous at this revision.",
         )
     selected_path = candidates[0]
     origin = git(repo, "config", "--local", "--get", "remote.origin.url", check=False)
     remote = REMOTE.fullmatch(origin.stdout.decode("utf-8", "replace").strip())
     if not remote:
-        return None, None, "A public GitHub origin is required for the closure chain."
+        return [], "A public GitHub origin is required for the closure chain."
     slug = "/".join(remote.groups())
     matches = []
-    for sha, subject, path, previous_path in _path_history(
-        repo, selected, selected_path
-    ):
+    history = (
+        _function_history(repo, selected, selected_path, symbol)
+        if symbol
+        else (
+            (sha, subject, path, None, None, None)
+            for sha, subject, path, _ in _path_history(repo, selected, selected_path)
+        )
+    )
+    for sha, subject, path, historical_symbol, before, after in history:
         hint = PR_HINT.search(subject)
         if not hint:
             continue
-        before = after = None
-        if symbol:
-            parent = git(repo, "rev-parse", f"{sha}^1", check=False)
-            if not parent.returncode:
-                before = _definition(
-                    repo, parent.stdout.decode().strip(), previous_path, symbol
-                )
-            after = _definition(repo, sha, path, symbol)
-            if after is None or (before and before[1] == after[1]):
-                continue
-        matches.append((sha, int(hint[1] or hint[2]), path, before, after))
+        matches.append(
+            (sha, int(hint[1] or hint[2]), path, historical_symbol, before, after)
+        )
     # Prefer candidates with stored experiments, but require independent GitHub verification.
     matches.sort(key=lambda entry: not store.reports_for_intervention(key, entry[0]))
-    for sha, pr_number, path, before, after in matches[:PR_LIMIT]:
+    results = []
+    seen = set()
+    for sha, pr_number, path, historical_symbol, before, after in matches[:PR_LIMIT]:
         for number in _pull_issues(slug, pr_number, sha):
+            if number in seen:
+                continue
             finding = trace(repo, selected, number, historical=historical)
             if finding.get("decision", {}).get("commit") != sha:
                 continue
@@ -193,7 +262,7 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
                 code = {
                     "kind": "code",
                     "relation": "implementation changed in merge",
-                    "text": f"{symbol} · {path}",
+                    "text": f"{historical_symbol} · {path}",
                     "path": path,
                     "commit": sha,
                     "url": f"https://github.com/{slug}/blob/{sha}/{quote(path)}#L{after[0]}",
@@ -204,17 +273,19 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
                     ][:14],
                     "diff_url": finding["decision"]["url"],
                 }
-            return (
-                {
-                    **finding,
-                    "trace_path": path,
-                    "trace_selected_path": selected_path,
-                },
-                code,
-                None,
+            seen.add(number)
+            results.append(
+                (
+                    {
+                        **finding,
+                        "trace_path": path,
+                        "trace_selected_path": selected_path,
+                    },
+                    code,
+                )
             )
-    return (
-        None,
-        None,
-        "No closing issue and PR were verified in the bounded history for this code.",
+            if symbol or len(results) == FILE_MATCH_LIMIT:
+                return results, None
+    return results, None if results else (
+        "No closing issue and PR were verified in the bounded history for this code."
     )

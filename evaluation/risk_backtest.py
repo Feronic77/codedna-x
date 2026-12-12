@@ -1,4 +1,4 @@
-"""Rank two known fix targets using only evidence from before the fixes."""
+"""Rank labeled fix targets using only evidence from before the fixes."""
 
 import argparse
 import json
@@ -8,6 +8,36 @@ from tempfile import TemporaryDirectory
 from codedna.risk import assess_risk
 from codedna.store import Store, out
 from evaluation.history_trace import REPOSITORIES
+
+FIXES = (
+    *({**label, "slug": "pallets/" + label["name"]} for label in REPOSITORIES),
+    {
+        "slug": "pytest-dev/pytest",
+        "pr": 13976,
+        "issue": 13974,
+        "merge": "6b6502e94b78b41951b70265a84187a419e8ce8c",
+        "path": "src/_pytest/fixtures.py",
+    },
+    {
+        "slug": "pytest-dev/pytest",
+        "pr": 14098,
+        "issue": 14004,
+        "merge": "bd001370538cf19cced79376a74a9e46ea0fdf68",
+        "path": "src/_pytest/python.py",
+    },
+    {
+        "slug": "psf/requests",
+        "pr": 7309,
+        "merge": "f0198e6dfc431a2293dc16e1b1e8fcddc910a7f3",
+        "path": "src/requests/utils.py",
+    },
+    {
+        "slug": "psf/requests",
+        "pr": 2754,
+        "merge": "9fc765638f20ac0b26bc00ac87a90ea914693bc0",
+        "path": "requests/sessions.py",
+    },
+)
 
 
 def rank_interval(values, target):
@@ -20,9 +50,13 @@ def rank_interval(values, target):
 def evaluate(root):
     store = Store(root)
     rows = []
-    for label in REPOSITORIES:
-        item = store.ingest(f"https://github.com/pallets/{label['name']}")
-        repo, _ = store.resolve(item["id"])
+    repositories = {}
+    for label in FIXES:
+        slug = label["slug"]
+        if slug not in repositories:
+            item = store.ingest(f"https://github.com/{slug}")
+            repositories[slug] = store.resolve(item["id"])[0]
+        repo = repositories[slug]
         merge, path = label["merge"], label["path"]
         parent = out(repo, "rev-parse", merge + "^1")
         changed = out(repo, "diff", "--name-only", parent, merge, "--", path)
@@ -40,8 +74,9 @@ def evaluate(root):
         }
         rows.append(
             {
-                "repository": label["name"],
-                "issue": label["issue"],
+                "repository": slug,
+                "issue": label.get("issue"),
+                "pull_request": f"https://github.com/{slug}/pull/{label['pr']}",
                 "path": path,
                 "measured_at": parent,
                 "future_fix": merge,
