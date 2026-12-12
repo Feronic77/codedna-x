@@ -1,0 +1,74 @@
+{
+  "windows": [
+    {
+      "id": "black-2024",
+      "repository": "psf/black",
+      "start": "1354be2525e4910b8a0d7c46242eae76963db5d2",
+      "end": "7fa1faf83af513e09c44e029da573c6b0b2bd570",
+      "fixes": [
+        {"pr": 4339, "issues": [4337], "merge": "455de7703ea2c4144f8c1bb2c352974ac9b2403f", "paths": ["src/blib2to3/pgen2/tokenize.py"]},
+        {"pr": 4363, "issues": [2478, 3458], "merge": "9c1fd463e1af2568c3465d8e93963208eb6b9201", "paths": ["src/black/comments.py"]},
+        {"pr": 4401, "issues": [4350], "merge": "721dff549362f54930ecc038218dcc40e599a875", "paths": ["src/black/linegen.py"]}
+      ],
+      "additional_trace_labels": [
+        {"pr": 4024, "issues": [3850], "merge": "50ed6221d97b265025abaa66116a7b185f2df5e2", "paths": ["src/black/linegen.py"]}
+      ],
+      "questions": [
+        {"id": "tokenizer-issue", "query": "Trace issue #4337 through src/blib2to3/pgen2/tokenize.py to paired test results", "issues": [4337]},
+        {"id": "format-comments-issue", "query": "Trace issue #3458 through src/black/comments.py to paired test results", "issues": [3458]},
+        {"id": "linegen-ambiguity", "query": "Trace src/black/linegen.py to paired test results", "issues": [4350, 3850], "choices": true},
+        {"id": "pre-close", "at": "721dff549362f54930ecc038218dcc40e599a875^1", "query": "Trace issue #4350 through src/black/linegen.py to paired test results", "issues": []},
+        {"id": "missing", "query": "Trace MissingBenchmarkFormatter.render_to_database to paired test results", "issues": []}
+      ]
+    },
+    {
+      "id": "packaging-2026",
+      "repository": "pypa/packaging",
+      "start": "ae4946b30f8ae5226e92500722e55618e91f9864",
+      "end": "3a124d720dcad5d47183ff64503ac1335507fce2",
+      "fixes": [
+        {"pr": 1507, "issues": [], "merge": "bddb69038b25b974bdf27d06d500dc05b1f8f97e", "paths": ["src/packaging/markers.py"]},
+        {"pr": 1510, "issues": [], "merge": "491af5d517cdf6d72c2cf754f6eafd247ab8f559", "paths": ["src/packaging/markers.py"]},
+        {"pr": 1511, "issues": [], "merge": "cd91074b050056e2013c08611370abb4138165e7", "paths": ["src/packaging/ranges.py"]},
+        {"pr": 1522, "issues": [], "merge": "71de7cb379c8b08efb46f099a3b0447ef914a348", "paths": ["src/packaging/pylock.py"]},
+        {"pr": 1531, "issues": [1500], "merge": "5a7d3386d2777180a381eb947f21293124ce8df5", "paths": ["src/packaging/_parser.py"]}
+      ],
+      "questions": [
+        {"id": "parser-issue", "query": "Trace issue #1500 through src/packaging/_parser.py to paired test results", "issues": [1500]},
+        {"id": "parser-file", "query": "Trace src/packaging/_parser.py to paired test results", "issues": [1500]},
+        {"id": "pre-close", "at": "5a7d3386d2777180a381eb947f21293124ce8df5^1", "query": "Trace issue #1500 through src/packaging/_parser.py to paired test results", "issues": []},
+        {"id": "unrelated-file", "query": "Trace issue #1500 through src/packaging/tags.py to paired test results", "issues": [], "closure": [1500]},
+        {"id": "missing", "query": "Trace MissingBenchmarkParser.parse_database to paired test results", "issues": []}
+      ]
+    },
+    {
+      "id": "attrs-2025",
+      "repository": "python-attrs/attrs",
+      "start": "577c782c328d79db38361ac7a302cfd919748521",
+      "end": "199cd548e11197147b9e7438e13c11c621b7b173",
+      "fixes": [
+        {"pr": 1428, "issues": [1427], "merge": "937b1e232803cc4ec9b9375ef525fc57c24ec498", "paths": ["src/attr/_make.py"]},
+        {"pr": 1446, "issues": [], "merge": "000c563473400aa086f6486a9c38ace0e77ea219", "paths": ["src/attr/_make.py"]}
+      ],
+      "questions": [
+        {"id": "issue", "query": "Trace issue #1427 through src/attr/_make.py to paired test results", "issues": [1427]},
+        {"id": "pre-close", "at": "937b1e232803cc4ec9b9375ef525fc57c24ec498^1", "query": "Trace issue #1427 through src/attr/_make.py to paired test results", "issues": []}
+      ]
+    },
+    {
+      "id": "attrs-2026",
+      "repository": "python-attrs/attrs",
+      "start": "f06ceaafbe5bdbdafad8a0c01a2daabb89386a42",
+      "end": "82b3073c282ba4d06d3c1f8c847b97ba0f3da644",
+      "fixes": [
+        {"pr": 1593, "issues": [1575], "merge": "97f8d175656bc03c373a1c9038048a4d312c307c", "paths": ["src/attr/_make.py"]}
+      ],
+      "questions": [
+        {"id": "classvar-issue", "query": "Trace issue #1575 through src/attr/_make.py to paired test results", "issues": [1575]},
+        {"id": "classvar-file", "query": "Trace src/attr/_make.py to paired test results", "issues": [1575]},
+        {"id": "pre-close", "at": "97f8d175656bc03c373a1c9038048a4d312c307c^1", "query": "Trace issue #1575 through src/attr/_make.py to paired test results", "issues": []},
+        {"id": "missing", "query": "Trace MissingBenchmarkAttrs.build_network_driver to paired test results", "issues": []}
+      ]
+    }
+  ]
+}
