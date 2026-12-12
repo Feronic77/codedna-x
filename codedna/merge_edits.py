@@ -49,15 +49,84 @@ def transfer_context(review):
     }
 
 
-def transfer_conflict(lab, review, fields):
+def merge_tree(lab, current, incoming, base=None):
+    """Return Git's merge tree and the mode and blob for each unmerged stage."""
+    options = ["--merge-base=" + base] if base else []
+    result = git(
+        lab,
+        "-c",
+        "merge.conflictStyle=diff3",
+        "-c",
+        "core.abbrev=40",
+        "merge-tree",
+        "--write-tree",
+        "-z",
+        *options,
+        current,
+        incoming,
+        check=False,
+    )
+    fields = result.stdout.decode("utf-8", "replace").split("\0")
+    if result.returncode == 0:
+        return fields[0], {}
+    if result.returncode != 1:
+        return None, {}
     # NUL-delimited index records end before Git's informational messages.
     stages = {}
     for field in fields[1:]:
         if not field:
             break
         metadata, path = field.split("\t", 1)
-        mode, _, stage = metadata.split()
-        stages.setdefault(path, {})[stage] = mode
+        mode, blob, stage = metadata.split()
+        stages.setdefault(path, {})[stage] = (mode, blob)
+    return (fields[0] if stages else None), stages
+
+
+def match_historical_conflicts(lab, automatic, rebuilt, recorded, stages):
+    """Compare diff3 drafts after the caller has verified exact Git stage equality."""
+    paths = list(stages)
+    if len(paths) > PATH_LIMIT or any(
+        "\ufffd" in path or redact(path) != path for path in paths
+    ):
+        return None, []
+    drafts = conflict_files(lab, automatic, paths)
+    rebuilt_files = conflict_files(lab, rebuilt, paths)
+    recorded_files = conflict_files(lab, recorded, paths)
+    replacements = {}
+    matches = []
+    # Only the SHA labels on marker lines may differ across isolated replays.
+    labels = re.compile(r"(?m)^(<{7,}|\|{7,}|>{7,}) [0-9a-f]{40}(?=\r?$)")
+    for old, new, final in zip(drafts, rebuilt_files, recorded_files, strict=True):
+        path = old["path"]
+        versions = stages[path]
+        modes = {mode for mode, _ in versions.values()}
+        if (
+            versions.keys() != {"1", "2", "3"}
+            or len(modes) != 1
+            or not modes <= {"100644", "100755"}
+            or any("draft" not in file for file in (old, new, final))
+            or not re.search(r"(?m)^<{7,} ", old["draft"])
+            or re.search(r"(?m)^(?:<{7,}|\|{7,}|>{7,})(?:[ \t]|\r?$)", final["draft"])
+            or labels.sub(r"\1", old["draft"]) != labels.sub(r"\1", new["draft"])
+        ):
+            return None, []
+        replacements[path] = old["draft"].encode()
+        matches.append(
+            {
+                "path": path,
+                "mode": versions["1"][0],
+                "base_blob": versions["1"][1],
+                "rebuilt_blob": versions["2"][1],
+                "incoming_blob": versions["3"][1],
+            }
+        )
+    # Keep every unrelated rebuilt file. Use stable original labels for the
+    # proposal diff and the three-way transfer of the recorded resolution.
+    normalized, _ = resolve_tree(lab, rebuilt, replacements)
+    return normalized, matches
+
+
+def transfer_conflict(lab, review, tree, stages):
     paths = list(stages)
     conflict = dict(
         review,
@@ -73,10 +142,10 @@ def transfer_conflict(lab, review, fields):
     ):
         return conflict
 
-    files = conflict_files(lab, fields[0], paths)
+    files = conflict_files(lab, tree, paths)
     for item in files:
         versions = stages[item["path"]]
-        modes = set(versions.values())
+        modes = {mode for mode, _ in versions.values()}
         if "draft" not in item or len(modes) != 1 or not modes <= {"100644", "100755"}:
             return conflict
         if versions.keys() in ({"1", "2"}, {"1", "3"}):
@@ -93,7 +162,9 @@ def transfer_conflict(lab, review, fields):
     return dict(conflict, can_resolve=True, conflict_files=files)
 
 
-def review_edits(lab, original, automatic, recorded, rebuilt, resolution=None):
+def review_edits(
+    lab, original, automatic, recorded, rebuilt, resolution=None, matches=()
+):
     review = {
         "commit": original,
         "automatic_tree": automatic,
@@ -102,27 +173,16 @@ def review_edits(lab, original, automatic, recorded, rebuilt, resolution=None):
         "historical_diff": tree_preview(lab, automatic, recorded),
         "can_apply": False,
     }
+    if matches:
+        review["matched_conflicts"] = matches
     if not complete_preview(review["historical_diff"]):
         return dict(review, reason="Historical changes cannot be fully previewed")
     # Keep the patch base independent of either alternative parent.
     base = out(lab, "commit-tree", automatic, "-m", "Automatic merge")
     target = out(lab, "commit-tree", rebuilt, "-m", "Rebuilt merge")
-    result = git(
-        lab,
-        "-c",
-        "merge.conflictStyle=diff3",
-        "merge-tree",
-        "--write-tree",
-        "-z",
-        "--merge-base=" + base,
-        target,
-        original,
-        check=False,
-    )
-    fields = result.stdout.decode("utf-8", "replace").split("\0")
-    proposed = fields[0]
-    if result.returncode == 1:
-        conflict = transfer_conflict(lab, review, fields)
+    proposed, stages = merge_tree(lab, target, original, base)
+    if stages:
+        conflict = transfer_conflict(lab, review, proposed, stages)
         if (
             not conflict["can_resolve"]
             or not resolution
@@ -144,8 +204,18 @@ def review_edits(lab, original, automatic, recorded, rebuilt, resolution=None):
             },
         )
         review["resolution"] = resolution["audit"]
-    elif result.returncode:
+    elif not proposed:
         return dict(review, reason="Git could not transfer the historical edits")
+    if matches:
+        # A matched conflict must end with the recorded file and mode, even
+        # when other files in this merge also needed a transfer resolution.
+        changed = git(
+            lab, "diff", "--no-renames", "--name-only", "-z", recorded, proposed
+        ).stdout.split(b"\0")
+        if any(item["path"].encode() in changed for item in matches):
+            return dict(
+                review, reason="A matched conflict differs from its recorded resolution"
+            )
     preview = tree_preview(lab, rebuilt, proposed)
     review.update(proposed_tree=proposed, proposed_diff=preview)
     if not complete_preview(preview):

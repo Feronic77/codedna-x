@@ -24,6 +24,8 @@ To preserve branch structure, choose **Omit commit**, open **Merge and conflict 
 
 If the historical edits conflict with the rebuilt merge, choose a version or edit each block, then select **Review resolved merge edits**. You can reopen the original conflict to try a different choice. The saved proposal requires approval before tests can run. [Try the controlled Click example](docs/click-reproduction.md#controlled-merge-edit-conflict)
 
+If Git also reports a conflict on the original parents, the dashboard can propose the recorded resolution when the base, both parent files and the conflict drafts match. Review the input IDs and both diffs before applying it. [Matching rules](ARCHITECTURE.md#matching-a-conflict-in-the-original-history)
+
 [Dashboard](http://127.0.0.1:8765) · [Interactive API reference](http://127.0.0.1:8765/docs)
 
 To explore a different repository, enter its public GitHub HTTPS URL or absolute local working-tree path. Imports use committed data and bypass working-tree edits, Git hooks, and credentials.
@@ -49,7 +51,7 @@ uv run ruff check
 
 ## Scope
 
-Single-user loopback deployment. Standard SHA-1 repositories, first-parent timeline (200 revisions), up to 500 parsed Python files per snapshot, statically resolvable module imports. Replay supports linear and first-parent omission, applying a fix earlier, retaining an earlier function body and reversing a selected decision. The alternative tree and replay mapping are reported before the temporary object store is removed. The dashboard exposes GitHub issue and PR evidence, conflict resolution, saved JSON reports, static debt signals and explainable risk scores. The optional pytest image measures line coverage under `src/` in the pytest process. Full merge-DAG reconstruction and risk calibration remain open. Remote imports have a Git timeout and require operator supervision for disk usage.
+Single-user loopback deployment. Standard SHA-1 repositories, first-parent timeline (200 revisions), up to 500 parsed Python files per snapshot, statically resolvable module imports. Replay supports linear, first-parent and branch-preserving omission, applying a fix earlier, retaining an earlier function body and reversing a selected decision. The alternative tree and replay mapping are reported before the temporary object store is removed. The dashboard exposes GitHub issue and PR evidence, conflict resolution, saved JSON reports, static debt signals and explainable risk scores. The optional pytest image measures line coverage under `src/` in the pytest process. Reconstruction with changed historical conflict inputs, merges with more than two parents and risk calibration remain open. Remote imports have a Git timeout and require operator supervision for disk usage.
 
 See [architecture](ARCHITECTURE.md), [research](RESEARCH.md), [security](SECURITY.md) and [verification status](PROGRESS.md).
 

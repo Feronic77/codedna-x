@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 
 from .analysis import redact, revision, snapshot
 from .conflict_diff import conflict_files, resolve_tree, text_diff
-from .merge_edits import review_edits
+from .merge_edits import match_historical_conflicts, merge_tree, review_edits
 from .store import git, out
 
 
@@ -179,18 +179,17 @@ def experiment(
             delta_base, delta_target = (
                 (original, parent) if revert_decision else (parent, original)
             )
+            historical_stages = {}
+            matches = []
             if side:
-                historical = git(
-                    lab, "merge-tree", "--write-tree", *original_parents, check=False
-                )
-                if historical.returncode:
+                automatic, historical_stages = merge_tree(lab, *original_parents)
+                if not automatic:
                     return dict(
                         report,
                         status="Unsupported history",
                         failed=original,
                         reason="Git could not merge the original parents cleanly",
                     )
-                automatic = historical.stdout.decode().strip()
                 recorded = out(lab, "rev-parse", original + "^{tree}")
                 delta_base, reason = verified_merge_base(lab, rebuilt)
                 if reason:
@@ -201,25 +200,30 @@ def experiment(
                         reason=reason,
                     )
                 delta_target = rebuilt[1]
-            result = git(
-                lab,
-                "-c",
-                "merge.conflictStyle=diff3",
-                "merge-tree",
-                "--write-tree",
-                "--name-only",
-                "-z",
-                "--merge-base=" + delta_base,
-                current,
-                delta_target,
-                check=False,
-            )
-            parts = result.stdout.decode("utf-8", "replace").split("\0")
-            tree = parts[0]
+            tree, stages = merge_tree(lab, current, delta_target, delta_base)
+            if not tree:
+                return dict(report, status="Replay failed", failed=original)
             resolved = []
-            if result.returncode == 1:
-                paths = parts[1:]
-                paths = paths[: paths.index("")] if "" in paths else paths
+            if historical_stages:
+                if stages != historical_stages:
+                    return dict(
+                        report,
+                        status="Unsupported history",
+                        failed=original,
+                        reason="The rebuilt conflict paths, file modes or input blobs differ from the original merge",
+                    )
+                tree, matches = match_historical_conflicts(
+                    lab, automatic, tree, recorded, stages
+                )
+                if not tree:
+                    return dict(
+                        report,
+                        status="Unsupported history",
+                        failed=original,
+                        reason="The historical conflict requires matching text drafts and a complete recorded resolution",
+                    )
+            elif stages:
+                paths = list(stages)
                 replacements = (resolutions or {}).get(original, {})
                 context = {
                     "current_tree": out(lab, "rev-parse", current + "^{tree}"),
@@ -249,8 +253,6 @@ def experiment(
                         reuse_mismatch=mismatch,
                     )
                 tree, resolved = resolve_tree(lab, tree, replacements)
-            elif result.returncode:
-                return dict(report, status="Replay failed", failed=original)
             if side and automatic != recorded:
                 review = review_edits(
                     lab,
@@ -259,6 +261,7 @@ def experiment(
                     recorded,
                     tree,
                     resolution=(merge_resolutions or {}).get(original),
+                    matches=matches,
                 )
                 approval = (approvals or {}).get(original)
                 if (

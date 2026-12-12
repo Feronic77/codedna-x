@@ -46,3 +46,19 @@ This example introduces a conflict into a local copy of Click. It changes the wo
 2. Refresh the dashboard and choose **click-transfer-fixture**. Choose **Omit commit** and **Rebuild both branches of downstream merges**. Paste the printed `omit` and `baseline` values into the two SHA fields. Use **Replay only** to inspect the trees or select **pytest** with the Click sandbox configured.
 3. Run the experiment. Under **Resolve historical merge edits**, compare the original wording, the reworded base, and the empty recorded block. Choose **Use recorded merge**, then **Review resolved merge edits**. Confirm that the proposal removes the ZSH entry. The conflict and proposal reports should both show tests as **Not run**.
 4. Choose **Apply merge edits and retry**. The final tree should equal `fe25ca1c47bebb8c54934cf677d990ca29b7e847`. Inspect the saved choice and both diffs under **Applied merge edits**. With the local Click image, each snapshot had 279 passes, 22 skips and zero failures or errors. This case checks restoration of the recorded tree after a controlled conflict.
+
+![The recorded merge removes the conflicting ZSH changelog block](click-transfer-editor.png)
+
+The editor shows a short excerpt of Click's changelog. [Click license at the source revision](https://github.com/pallets/click/blob/466d0add86f48502db9c02c32e30287d39ab866b/LICENSE.rst)
+
+## Recorded conflicts in upstream Click
+
+Choose the original Click import, select **Omit commit**, enable **Rebuild both branches of downstream merges**, and set the SHA fields from one row. Use the baseline pytest suite. Git produced conflicts on the original parents for each of these merges.
+
+| Baseline | Omitted commit | Conflict | Observed outcome |
+| --- | --- | --- | --- |
+| `c6ef735953c7263e0e1737a1a165f879030998e5` | `289913bb608994558ac9132a9f2eefb6bc2c8b7d` | `click/_termui_impl.py` | After approval, only `docs/commands.rst` differed. |
+| `8b971f73743aa3bec1f09414377d3d01369de1bd` | `f800a6f69e668f5bca874c2ad065d6b12bc450b4` | `CHANGES.rst` | After approval, only `examples/imagepipe/imagepipe.py` differed. |
+| `8b971f73743aa3bec1f09414377d3d01369de1bd` | `17cc8d76f93791de70bf0e2f0379ee6e1feefea1` | Changed inputs | Replay stopped before tests. |
+
+For the first two runs, check the matching blob IDs, the original draft diff and the proposed diff. Select **Apply merge edits and retry**. The first alternative tree was `80032394185fad31ae537134a8e581caf714071a` and the second was `a0f83d6a28a17677d17aed00c7e700515b94ea51`. Each of the four Docker snapshots had 279 passes, 22 skips and zero failures or errors. The tree comparisons establish which files changed. The test counts describe the behavior observed by those pinned suites.

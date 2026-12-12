@@ -14,6 +14,9 @@ article>[hidden]{display:none}
 .conflict-editor{display:grid;align-items:stretch}.conflict-editor textarea{font-family:ui-monospace,Consolas,monospace;line-height:1.5}.conflict-editor button{justify-self:start}
 .conflict-file,.conflict-file fieldset{min-width:0;border:1px solid #45596d;border-radius:7px;padding:12px}.conflict-file fieldset{margin:0 0 14px}.conflict-file [hidden]{display:none}.conflict-file h5{font-size:1rem;margin:0}.conflict-sides{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}.conflict-sides>div{background:#101b27;border:1px solid #45596d;border-radius:7px;padding:10px}.conflict-sides pre{white-space:pre;overflow:auto;max-height:22rem}.conflict-file textarea{margin-bottom:8px}@media(max-width:640px){.conflict-sides{grid-template-columns:1fr}}
 .conflict-preview pre{white-space:pre;overflow:auto;max-height:22rem;background:#101b27;padding:12px;border-radius:7px}
+.conflict-sides>div{display:flex;flex-direction:column;align-items:flex-start}
+.conflict-sides pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;padding:0}
+.conflict-sides button{margin-top:auto}
 .merge-history{list-style:none;padding:0;overflow-wrap:anywhere}
 .merge-history li{padding:8px 12px;border-left:2px solid #45596d;background:#101b27}
 .merge-history li:target{border-color:#72dec2;background:#26394a}

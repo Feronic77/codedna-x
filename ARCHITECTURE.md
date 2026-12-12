@@ -45,7 +45,13 @@ Set `preserve_merges` to true with `omit` in the experiment request. Leave `omit
 
 For every downstream two-parent merge, Git first merges the original parents inside the disposable object store. Git then merges the mapped parents using their unique common base and records them in original order. A new conflict enters the guided editor. Reusing a resolution at a rebuilt merge requires matching paths and identical first-parent, base and incoming trees. The alternative commit IDs identify temporary objects. Saved reports retain the ordered parent mappings after cleanup.
 
-Root omissions, merges with more than two parents, collapsed parent pairs, ambiguous or missing alternative merge bases and original parents that Git cannot merge cleanly stop the experiment before tests run. Omitting a merge removes that integration point. A later independent merge can bring the same changes back into history.
+Root omissions, merges with more than two parents, collapsed parent pairs and ambiguous or missing alternative merge bases stop the experiment before tests run. Omitting a merge removes that integration point. A later independent merge can bring the same changes back into history.
+
+### Matching a conflict in the original history
+
+If Git reports a conflict between the original parents, branch replay checks the rebuilt conflict against it. Each path must have the same Git file mode and the same three blob IDs for the base, first parent and second parent. Only regular, bounded, readable text with all three inputs can qualify. The diff3 drafts must match after ignoring commit IDs on marker lines. The recorded file must contain a completed resolution.
+
+The engine uses original marker labels in the rebuilt draft so synthetic commit timestamps cannot change the comparison. It computes the difference between the original conflict draft and the recorded merge, then proposes that change against the rebuilt draft. Every matched file in the proposal must equal its recorded version, including its mode. Unrelated changes in the rebuilt tree stay in place. The review lists the path and input IDs in `matched_conflicts` and requires the same approval as other historical edits. Changed or missing conflict inputs, unsupported drafts and retained markers stop replay before tests. This comparison describes how the current Git version merges the pinned parents. It cannot establish what the original developer saw.
 
 ### Reviewing historical merge edits
 

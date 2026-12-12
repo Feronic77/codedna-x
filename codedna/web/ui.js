@@ -785,8 +785,19 @@ function mergeReview(review,source,approved){
     const summary=document.createElement('summary');
     summary.textContent=(approved?'Applied merge edits':'Review merge edits')+' · '+review.commit.slice(0,12);
     section.append(summary);
+    if(review.matched_conflicts){
+        const description=document.createElement('p');
+        description.textContent='The original and rebuilt merges have matching conflicts. The base and both parent files match byte for byte. Review how the recorded commit resolved each conflict.';
+        const list=document.createElement('ul');
+        for(const match of review.matched_conflicts){
+            const row=document.createElement('li');
+            row.textContent=match.path+' · Base '+match.base_blob.slice(0,12)+' · First parent '+match.rebuilt_blob.slice(0,12)+' · Second parent '+match.incoming_blob.slice(0,12);
+            list.append(row);
+        }
+        section.append(description,list);
+    }
     const historical=document.createElement('div');
-    renderConflictDiff(review.historical_diff,historical,'Recorded merge','automatic merge');
+    renderConflictDiff(review.historical_diff,historical,'Recorded merge',review.matched_conflicts?'original conflict draft':'automatic merge');
     section.append(historical);
     if(review.can_resolve && !approved){
         const heading=document.createElement('h4');
@@ -806,7 +817,7 @@ function mergeReview(review,source,approved){
     }
     if(review.proposed_diff){
         const proposed=document.createElement('div');
-        renderConflictDiff(review.proposed_diff,proposed,'Proposed changes','rebuilt merge');
+        renderConflictDiff(review.proposed_diff,proposed,'Proposed changes',review.matched_conflicts?'rebuilt conflict draft':'rebuilt merge');
         section.append(proposed);
     }
     const note=document.createElement('p');
