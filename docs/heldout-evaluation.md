@@ -37,3 +37,21 @@ The v0.2 behavior passed 15 of 16 labels. The Black `linegen.py` question found 
 The dashboard now offers **Search more changes** for file traces. In Edge, continuing at offsets 7, 16, and 24 recovered issue #3850 while keeping issue #4350 visible and keeping the same pinned revision.
 
 With continuation enabled, the same frozen suite passed **16 of 16** questions. Both runs abstained on missing paired test outcomes for all 16 questions. This result measures retrieval across pages when requested. The older Black fix still requires continuation.
+
+## Independent confirmation
+
+Nine new questions about typing-extensions and Jinja were committed as `4be9d10` before scoring. Run the same evaluator with the new labels and a separate empty report registry. [Confirmation labels](../evaluation/v03_confirmation_labels.json)
+
+```powershell
+uv run python -m evaluation.heldout .codedna/v03-confirmation-results.json --mode trace --follow-pages --labels evaluation/v03_confirmation_labels.json --state .codedna/v03-confirmation-state
+```
+
+| Repository | First page | With continuation | Abstained on paired outcomes |
+| --- | ---: | ---: | ---: |
+| typing-extensions | 4 / 5 | 5 / 5 | 5 / 5 |
+| Jinja | 1 / 4 | 1 / 4 | 4 / 4 |
+| **Total** | **5 / 9** | **6 / 9** | **9 / 9** |
+
+The typing-extensions file trace recovered issue #556 on the second page while retaining issue #645. The two requests took 36.288 and 41.430 seconds, for 77.718 seconds of response time. This was one local run with live GitHub responses and no saved experiment reports. [Older fix](https://github.com/python/typing_extensions/pull/557) · [Later fix](https://github.com/python/typing_extensions/pull/646)
+
+The three Jinja misses were retained. GitHub's PR metadata associated issues #2027 and #1253 with the labeled PRs, but the issues' explicit close events had no recorded PR closer. The #1253 close event and its merge were also outside the selected revision. As a result, the verified closure required by the labels was unavailable. The unrelated-file case correctly abstained and also lacked the expected partial evidence chain. [Jinja issue #2027](https://github.com/pallets/jinja/issues/2027) · [Jinja issue #1253](https://github.com/pallets/jinja/issues/1253)

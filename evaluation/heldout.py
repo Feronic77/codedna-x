@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from time import perf_counter
 from urllib.parse import quote
 
 from fastapi.testclient import TestClient
@@ -161,9 +162,21 @@ def repository(store, origin):
 def trace_answers(client, key, revision, question, follow_pages):
     route = f"/api/repositories/{key}/ask"
     payload = {"commit": revision, "query": question["query"]}
-    response = client.post(route, json=payload)
-    response.raise_for_status()
-    answer = response.json()
+    durations = []
+
+    def request(data):
+        started = perf_counter()
+        response = client.post(route, json=data)
+        durations.append(round(perf_counter() - started, 3))
+        response.raise_for_status()
+        return response.json()
+
+    first_page = request(payload)
+    answer = {
+        **first_page,
+        "chains": list(first_page.get("chains", [])),
+        "trace_choices": list(first_page.get("trace_choices", [])),
+    }
     visited = [0]
     if follow_pages and question.get("choices"):
         expected = set(question["issues"])
@@ -174,18 +187,16 @@ def trace_answers(client, key, revision, question, follow_pages):
             if offset <= visited[-1]:
                 raise ValueError("Trace continuation did not advance")
             visited.append(offset)
-            response = client.post(route, json={**payload, "trace_offset": offset})
-            response.raise_for_status()
-            page = response.json()
+            page = request({**payload, "trace_offset": offset})
             answer["chains"].extend(page["chains"])
             answer.setdefault("trace_choices", []).extend(page.get("trace_choices", []))
             offset = page.get("next_trace_offset")
-    return answer, visited
+    return first_page, answer, visited, durations
 
 
-def evaluate(state, mode, follow_pages=False):
+def evaluate(state, mode, follow_pages=False, labels_path=LABELS):
     result = {}
-    windows = json.loads(LABELS.read_text(encoding="utf-8"))["windows"]
+    windows = json.loads(labels_path.read_text(encoding="utf-8"))["windows"]
     with MonkeyPatch.context() as environment, TestClient(app) as client:
         environment.setenv("CODEDNA_STATE", str(state.resolve()))
         store = Store(state)
@@ -197,7 +208,9 @@ def evaluate(state, mode, follow_pages=False):
                 repo, "merge-base", "--is-ancestor", window["end"], head, check=False
             ).returncode:
                 raise ValueError(f"Pinned revision missing from {slug}")
-            row = {"repository": slug, "start": window["start"], "end": window["end"]}
+            row = {"repository": slug, "end": window["end"]}
+            if "start" in window:
+                row["start"] = window["start"]
             if mode in {"all", "risk"}:
                 row["risk"] = risk_window(repo, window)
             if mode in {"all", "trace"}:
@@ -212,13 +225,21 @@ def evaluate(state, mode, follow_pages=False):
                 cases = []
                 for question in window["questions"]:
                     revision = out(repo, "rev-parse", question.get("at", window["end"]))
-                    answer, pages = trace_answers(
+                    first_page, answer, pages, durations = trace_answers(
                         client, key, revision, question, follow_pages
                     )
                     case = score_question(
                         repo, revision, origin, labels, question, answer
                     )
                     case["trace_offsets"] = pages
+                    case["response_seconds"] = durations
+                    case["first_page_passed"] = (
+                        case["passed"]
+                        if len(pages) == 1
+                        else score_question(
+                            repo, revision, origin, labels, question, first_page
+                        )["passed"]
+                    )
                     cases.append(case)
                     print(
                         window["id"],
@@ -238,9 +259,13 @@ def main():
     parser.add_argument("--state", type=Path, default=Path(".codedna/v03-evaluation"))
     parser.add_argument("--mode", choices=("all", "risk", "trace"), default="all")
     parser.add_argument("--follow-pages", action="store_true")
+    parser.add_argument("--labels", type=Path, default=LABELS)
     args = parser.parse_args()
     args.output.write_text(
-        json.dumps(evaluate(args.state, args.mode, args.follow_pages), indent=2) + "\n",
+        json.dumps(
+            evaluate(args.state, args.mode, args.follow_pages, args.labels), indent=2
+        )
+        + "\n",
         encoding="utf-8",
     )
 

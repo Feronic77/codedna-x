@@ -514,3 +514,13 @@ The risk check scored files at each window's start and evaluated nine labeled fi
 Added bounded trace continuation for file queries. The dashboard keeps the requested revision and prior evidence while searching further in the same candidate list. Regression tests verify that a page without a match can still offer continuation. The Docker-enabled project suite passed 35 tests and skipped the optional Ollama check. Ruff, JavaScript syntax and Git whitespace checks passed. The existing Starlette TestClient warning and Black's upstream AST escape-sequence warnings were observed.
 
 The follow-up matched 16 of 16 frozen questions with continuation enabled. Both runs abstained on missing paired test outcomes for all 16. In Edge, offsets 7, 16 and 24 exposed Black issue #3850 while retaining issue #4350 and the pinned revision. Actual outputs are in `.codedna/heldout-v02-trace.json`, `.codedna/heldout-v03-trace.json` and `.codedna/heldout-v02-risk.json`.
+
+## v0.3.0 confirmation and prospective risk · 2026-12-12
+
+Froze nine questions on typing-extensions and Jinja in `4be9d10` before the live run. The first page met five labels. Continuing met six and recovered typing-extensions issue #556 alongside #645. The two requests took 36.288 and 41.430 seconds. All nine responses abstained on paired tests. Three Jinja cases missed their labels because GitHub's explicit close events did not identify a PR closer. Jinja #1253 was also outside the pinned revision. Kept all three misses in the report. [Confirmation results](docs/heldout-evaluation.md#independent-confirmation)
+
+Froze risk and churn ranks for 511 files in Black, Packaging, and attrs. Verified the stored rank intervals and checksum against the original artifact. The 30-day window closes January 11, 2027 at 04:48:52 UTC. The scoring protocol requires labeling later verified behavior fixes before checking the frozen ranks. [Prospective study](docs/prospective-risk-study.md)
+
+Prepared the project and lockfile version bump and [draft release notes](docs/release-v0.3.0.md).
+
+After restarting Docker Desktop, the candidate passed 35 tests with one opt-in Ollama skip and the existing TestClient warning. Locked dependency sync, Ruff, JavaScript syntax, and the local Compose dashboard smoke check passed. The seeded demo revision was `d08fd30d7970222a960648b763df092307da2d52`. Hosted CI for v0.3.0 awaits owner approval to push the candidate to the public repository.
