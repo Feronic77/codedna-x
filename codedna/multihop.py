@@ -71,7 +71,7 @@ def _code_node(repo, decision, file):
     }
 
 
-def ask_chain(repo, selected, store, key, query, *, historical):
+def ask_chain(repo, selected, store, key, query, *, historical, trace_offset=0):
     issue = ISSUE.search(query)
     paths = set(PATH.findall(query))
     names = list(
@@ -96,6 +96,7 @@ def ask_chain(repo, selected, store, key, query, *, historical):
     if len(set(ISSUE.findall(query))) > 1:
         return _answer("Select one GitHub issue to trace at a time.")
     code = None
+    continuation = {}
     if issue:
         number = int(issue[1])
         finding = trace(repo, selected, number, historical=historical)
@@ -112,11 +113,20 @@ def ask_chain(repo, selected, store, key, query, *, historical):
         )
         if not paths and not symbol:
             return None
-        findings, reason = discover(
-            repo, selected, paths, symbol, store, key, historical=historical
+        findings, reason, next_offset = discover(
+            repo,
+            selected,
+            paths,
+            symbol,
+            store,
+            key,
+            historical=historical,
+            offset=trace_offset,
         )
+        if next_offset is not None:
+            continuation = {"next_trace_offset": next_offset}
         if not findings:
-            return _answer(reason)
+            return {**_answer(reason), **continuation}
         if len(findings) > 1:
             chains = []
             choices = []
@@ -144,11 +154,15 @@ def ask_chain(repo, selected, store, key, query, *, historical):
                     chains,
                 ),
                 "trace_choices": choices,
+                **continuation,
             }
         ((finding, code),) = findings
         number = finding["issue"]
         paths = {finding["trace_path"]}
-    return _render_trace(repo, selected, store, key, finding, number, paths, code)
+    return {
+        **_render_trace(repo, selected, store, key, finding, number, paths, code),
+        **continuation,
+    }
 
 
 def _render_trace(repo, selected, store, key, finding, number, paths, code):

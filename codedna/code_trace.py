@@ -195,7 +195,7 @@ def _pull_issues(slug, number, sha):
     return list(dict.fromkeys(map(int, ISSUE_HINT.findall(pr.get("body") or ""))))[:5]
 
 
-def discover(repo, selected, paths, symbol, store, key, *, historical):
+def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0):
     graph = snapshot(repo, selected)
     candidates = []
     for node in graph["nodes"]:
@@ -218,12 +218,13 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
         return (
             [],
             "The Python file or function is missing or ambiguous at this revision.",
+            None,
         )
     selected_path = candidates[0]
     origin = git(repo, "config", "--local", "--get", "remote.origin.url", check=False)
     remote = REMOTE.fullmatch(origin.stdout.decode("utf-8", "replace").strip())
     if not remote:
-        return [], "A public GitHub origin is required for the closure chain."
+        return [], "A public GitHub origin is required for the closure chain.", None
     slug = "/".join(remote.groups())
     matches = []
     history = (
@@ -245,7 +246,12 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
     matches.sort(key=lambda entry: not store.reports_for_intervention(key, entry[0]))
     results = []
     seen = set()
-    for sha, pr_number, path, historical_symbol, before, after in matches[:PR_LIMIT]:
+    offset = 0 if symbol else offset
+    stop = min(offset + PR_LIMIT, len(matches))
+    verified_prs = 0
+    for index in range(offset, stop):
+        sha, pr_number, path, historical_symbol, before, after = matches[index]
+        count = len(results)
         for number in _pull_issues(slug, pr_number, sha):
             if number in seen:
                 continue
@@ -284,8 +290,16 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
                     code,
                 )
             )
-            if symbol or len(results) == FILE_MATCH_LIMIT:
-                return results, None
-    return results, None if results else (
-        "No closing issue and PR were verified in the bounded history for this code."
+            if symbol:
+                return results, None, None
+        verified_prs += len(results) > count
+        if verified_prs == FILE_MATCH_LIMIT:
+            stop = index + 1
+            break
+    next_offset = stop if not symbol and stop < len(matches) else None
+    reason = (
+        None
+        if results
+        else "No closing issue and PR were verified in this part of the history."
     )
+    return results, reason, next_offset

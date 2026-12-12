@@ -96,12 +96,24 @@ function renderEvidenceChains(answer, panel){
 el('ask').onsubmit=event=>{
     event.preventDefault();
     if(!el('repo').value)return;
+    askRepository(el('query').value);
+};
+function askRepository(query, offset=0){
     busy(async()=>{
-        const answer=await api(route()+'/ask',{query:el('query').value,commit:el('rev').value});
+        const answer=await api(route()+'/ask',{query,commit:el('rev').value,trace_offset:offset});
         const evidence=el('evidence');
-        evidence.textContent=answer.classification+' · '+answer.retriever+(answer.notice?' · '+answer.notice:'');
+        if(!offset)evidence.textContent=answer.classification+' · '+answer.retriever+(answer.notice?' · '+answer.notice:'');
         if(answer.chains){
+            evidence.querySelector('.trace-continuation')?.remove();
             renderEvidenceChains(answer,evidence);
+            if(answer.next_trace_offset!==undefined){
+                const next=document.createElement('button');
+                next.type='button';
+                next.className='trace-continuation';
+                next.textContent='Search more changes';
+                next.onclick=()=>askRepository(query,answer.next_trace_offset);
+                evidence.append(next);
+            }
             return;
         }
         for(const hit of answer.evidence){
@@ -135,7 +147,7 @@ el('ask').onsubmit=event=>{
             evidence.append(item);
         }
     });
-};
+}
 function renderClaim(claim){
     const panel=el('claim-result');
     panel.replaceChildren();

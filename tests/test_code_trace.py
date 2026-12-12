@@ -53,11 +53,11 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
 
     monkeypatch.setattr(code_trace, "_get", pull)
     monkeypatch.setattr(code_trace, "trace", trace)
-    hits, reason = code_trace.discover(
+    hits, reason, continuation = code_trace.discover(
         repo, head, set(), "Signer.convert", store, key, historical=False
     )
     ((evidence, symbol),) = hits
-    assert reason is None and evidence["decision"]["commit"] == change
+    assert reason is continuation is None and evidence["decision"]["commit"] == change
     assert symbol["url"].endswith(f"{change}/module.py#L2")
     assert symbol["changes"] == ["-        return 0", "+        return 1"]
 
@@ -80,7 +80,7 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
         "https://github.com/demo/example.git",
     )
     monkeypatch.setattr(code_trace, "_get", pull)
-    hits, reason = code_trace.discover(
+    hits, reason, continuation = code_trace.discover(
         renamed_repo,
         renamed_head,
         set(),
@@ -90,14 +90,47 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
         historical=False,
     )
     ((evidence, symbol),) = hits
-    assert reason is None and evidence["decision"]["commit"] == change
+    assert reason is continuation is None and evidence["decision"]["commit"] == change
     assert symbol["text"] == "Signer.convert · module.py"
 
     monkeypatch.setattr(code_trace, "_get", offline)
-    result, reason = code_trace.discover(
+    result, reason, continuation = code_trace.discover(
         repo, head, set(), "Signer.convert", store, key, historical=False
     )
-    assert result == [] and "No closing issue" in reason
+    assert result == [] and continuation is None and "No closing issue" in reason
+
+    monkeypatch.setattr(code_trace, "PR_LIMIT", 1)
+    monkeypatch.setattr(
+        code_trace,
+        "_path_history",
+        lambda *args: iter(
+            [
+                (head, "Change neighboring function (#9)", "module.py", "module.py"),
+                (change, "Change conversion (#8)", "module.py", "module.py"),
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        code_trace,
+        "_get",
+        lambda path: {} if path.endswith("/9") else pull(path),
+    )
+    hits, _, continuation = code_trace.discover(
+        repo, head, {"module.py"}, None, store, key, historical=False
+    )
+    assert not hits and continuation == 1
+    hits, reason, continuation = code_trace.discover(
+        repo,
+        head,
+        {"module.py"},
+        None,
+        store,
+        key,
+        historical=False,
+        offset=continuation,
+    )
+    assert reason is continuation is None
+    assert hits[0][0]["decision"]["commit"] == change
 
 
 def test_symbol_rename_rejects_copies_and_ambiguous_predecessors():

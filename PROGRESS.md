@@ -504,3 +504,13 @@ The Docker-enabled local suite passed 35 tests, with one opt-in Ollama skip and 
 Hosted CI for this candidate requires pushing the candidate commit to a remote. The public v0.1.0 release remains the published version.
 
 The final live trace benchmark passed 18 of 18 cases under the updated labels. Both controlled function renames passed, all six negative controls passed, and all 18 questions abstained on missing paired test outcomes. ItsDangerous file questions required both target chains. The earlier 16-case strict-label scores used different expectations for file-only results and cannot be compared directly. Full results are in `.codedna/history-trace-v02-final.json`.
+
+## v0.3 development · held-out evaluation · 2026-12-12
+
+Froze the [labels](evaluation/heldout_labels.json) at commit `4c2b40f` before scoring the release implementation. The benchmark covers Black, Packaging and attrs across four pinned first-parent windows. The v0.2 trace baseline matched 15 of 16 cases. The remaining Black file query found the f-string fix but missed the case-block fix at candidate 28. The evaluator validates pinned issue, PR, merge and source links, checks ancestry at each historical cutoff, and uses an empty experiment registry.
+
+The risk check scored files at each window's start and evaluated nine labeled file targets from 11 fixes. The heuristic beat churn on four targets, tied on two and lost on three. These are retrospective comparisons on a convenience sample, with no probability calibration. [Benchmark instructions and results](docs/heldout-evaluation.md)
+
+Added bounded trace continuation for file queries. The dashboard keeps the requested revision and prior evidence while searching further in the same candidate list. Regression tests verify that a page without a match can still offer continuation. The Docker-enabled project suite passed 35 tests and skipped the optional Ollama check. Ruff, JavaScript syntax and Git whitespace checks passed. The existing Starlette TestClient warning and Black's upstream AST escape-sequence warnings were observed.
+
+The follow-up matched 16 of 16 frozen questions with continuation enabled. Both runs abstained on missing paired test outcomes for all 16. In Edge, offsets 7, 16 and 24 exposed Black issue #3850 while retaining issue #4350 and the pinned revision. Actual outputs are in `.codedna/heldout-v02-trace.json`, `.codedna/heldout-v03-trace.json` and `.codedna/heldout-v02-risk.json`.

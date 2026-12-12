@@ -82,7 +82,9 @@ def test_multihop_temporal_join(history, tmp_path, monkeypatch):  # noqa: F811
             "closing_pull_request": {"number": 10, "url": f"{root}/pull/10"},
         },
         "decision": {"commit": head, "parent": merge, "url": f"{root}/commit/{head}"},
-        "files": [{"path": "invoice.py", "merge_url": f"{root}/blob/{head}/invoice.py"}],
+        "files": [
+            {"path": "invoice.py", "merge_url": f"{root}/blob/{head}/invoice.py"}
+        ],
     }
     monkeypatch.setattr(
         multihop,
@@ -93,12 +95,14 @@ def test_multihop_temporal_join(history, tmp_path, monkeypatch):  # noqa: F811
                 ({**second, "issue": 9, "trace_path": "invoice.py"}, None),
             ],
             None,
+            12,
         ),
     )
     ambiguous = client.post(
         route, json={"query": "Trace price.py to paired test results."}
     ).json()
     assert ambiguous["classification"] == "Insufficient evidence"
+    assert ambiguous["next_trace_offset"] == 12
     assert [choice["issue"] for choice in ambiguous["trace_choices"]] == [7, 9]
     assert {chain["nodes"][0]["text"] for chain in ambiguous["chains"]} == {
         "Issue #7",

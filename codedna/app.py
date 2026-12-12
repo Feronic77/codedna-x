@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .analysis import revision, snapshot, timeline
+from .code_trace import HISTORY_LIMIT
 from .conflict_diff import text_diff
 from .debt import analyze_debt
 from .decisions import trace
@@ -64,6 +65,7 @@ class Question(BaseModel):
     claim: ImportClaim | PairedClaim | None = Field(default=None, discriminator="kind")
     commit: str | None = None
     hybrid: bool = True
+    trace_offset: int = Field(default=0, ge=0, le=HISTORY_LIMIT)
 
 
 class PreviousFunction(BaseModel):
@@ -155,7 +157,13 @@ def question(key: str, body: Question):
     if not body.query:
         raise ValueError("Enter a question or claim")
     chain = ask_chain(
-        repo, selected, store, key, body.query, historical=selected != head
+        repo,
+        selected,
+        store,
+        key,
+        body.query,
+        historical=selected != head,
+        trace_offset=body.trace_offset,
     )
     if chain is not None:
         return chain
