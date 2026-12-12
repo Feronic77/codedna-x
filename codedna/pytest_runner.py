@@ -14,6 +14,10 @@ from .store import git, out
 BOOT = """import contextlib, json, os, sys, tarfile, platform
 import xml.etree.ElementTree as ET
 from importlib.metadata import PackageNotFoundError, version
+try:
+    import coverage
+except ImportError:
+    coverage = None
 os.chdir('/tmp')
 with tarfile.open(fileobj=sys.stdin.buffer, mode='r|*') as archive:
     archive.extractall(filter='data')
@@ -22,8 +26,26 @@ os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'
 import pytest
 args = ['-q', '-p', 'no:cacheprovider', '--junitxml=/tmp/results.xml',
         '--basetemp=/tmp/pytest-run', 'tests']
+measurement = None
+if coverage is not None and hasattr(coverage.Coverage, 'json_report') and os.path.isdir('/tmp/src'):
+    measurement = coverage.Coverage(data_file=None, config_file=False, source=['/tmp/src'])
 with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
-    code = pytest.main(args + extra_options)
+    if measurement:
+        measurement.start()
+    try:
+        code = pytest.main(args + extra_options)
+    finally:
+        if measurement:
+            measurement.stop()
+coverage_totals = None
+if measurement and code in (0, 1):
+    try:
+        measurement.json_report(outfile='/tmp/coverage.json')
+        with open('/tmp/coverage.json', encoding='utf-8') as payload:
+            totals = json.load(payload)['totals']
+        coverage_totals = [totals['covered_lines'], totals['num_statements']]
+    except (coverage.CoverageException, OSError, ValueError, KeyError):
+        pass
 root = ET.parse('/tmp/results.xml').getroot()
 suite = root.find('testsuite')
 cases = []
@@ -40,7 +62,7 @@ try:
     environment['freezegun'] = version('freezegun')
 except PackageNotFoundError:
     pass
-print(json.dumps(dict(**environment, counts=suite.attrib, cases=cases)))
+print(json.dumps(dict(**environment, counts=suite.attrib, cases=cases, coverage_counts=coverage_totals)))
 sys.exit(code)
 """
 
@@ -144,6 +166,21 @@ def run_upstream(repo, baseline, alternative, *, diagnostic=False, suite_commit=
             [kind, redact(name), redact(message)]
             for kind, name, message in evidence["cases"]
         ]
+        counts = evidence.pop("coverage_counts", None)
+        evidence.pop("line_coverage", None)
+        if (
+            isinstance(counts, list)
+            and len(counts) == 2
+            and all(type(value) is int for value in counts)
+            and 0 <= counts[0] <= counts[1] <= 32 * 1024**2
+            and counts[1] > 0
+            and run.returncode in (0, 1)
+        ):
+            evidence["line_coverage"] = {
+                "scope": "src/",
+                "covered": counts[0],
+                "statements": counts[1],
+            }
         report[label] = {
             **evidence,
             "exit_code": run.returncode,

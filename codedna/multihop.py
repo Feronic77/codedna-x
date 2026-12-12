@@ -118,8 +118,7 @@ def ask_chain(repo, selected, store, key, query, *, historical):
         if not finding:
             return _answer(reason)
         number = finding["issue"]
-        if code:
-            paths = {code["path"]}
+        paths = {finding["trace_path"]}
     if "chain" not in finding:
         return _answer(finding["reason"])
     chain = finding["chain"]
@@ -206,6 +205,9 @@ def ask_chain(repo, selected, store, key, query, *, historical):
     message = (
         f"Issue #{number} was closed by PR #{closing['number']}, merged as {sha[:12]}."
     )
+    selected_path = finding.get("trace_selected_path")
+    if selected_path and selected_path != finding["trace_path"]:
+        message += f" The cited path at the merge was {redact(finding['trace_path'])}."
     if not code_complete:
         message += (
             " The requested code could not be matched uniquely to the closing diff."

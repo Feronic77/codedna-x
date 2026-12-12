@@ -430,3 +430,44 @@ Scanned 243 historical blobs for common credential formats, user home paths, and
 From a fresh GitHub clone, installed locked dependencies, seeded the invoice demo, opened the dashboard and OpenAPI reference, checked cited import evidence, and reconstructed the invoice history in replay-only mode. That run omitted `7045247dd33207aae4aa9be8a22afd126d35a023` from baseline `1aee547e0c26c555035821b6c0bc16d0ae34970f` and returned alternative tree `766fbe50bd1262106acc27e21fc7b75472b858e3`. Updated the README and screenshot to match the verified flow. [Draft v0.1.0 release notes](docs/release-v0.1.0.md)
 
 Public visibility and release publication remain owner decisions.
+
+## v0.2 development · retrieval, coverage, and risk · 2026-12-12
+
+### Labeled history traces
+
+Run `uv run python -m evaluation.history_trace .codedna/history-trace.json` with authenticated GitHub CLI. This creates a fresh registry and calls the normal Q&A endpoint. It tests issue, file and function queries on pinned Click and ItsDangerous history. It also tests pre-closure cutoffs, unrelated files, missing functions, and controlled exact file moves built on top of each real repository. The case labels require the specific issue, PR, merge and source path. Function citations must also match the exact definition line. With an empty experiment registry every case must abstain on paired test outcomes.
+
+The trace now follows exact first-parent file moves when the source blob identifies one path on each side. It cites the historical filename at the closing merge. An addition or copy starts a new lineage, and duplicate blobs stop exact-move traversal. Automated tests check an exact move, a copy, and an ambiguous move. Changes to the qualified function name and file moves made alongside edits remain open.
+
+| Check | Before | After |
+| --- | ---: | ---: |
+| Strict case labels matched | 11 / 16 | 14 / 16 |
+| Exact-file-move cases matched | 0 / 4 | 3 / 4 |
+| Pre-closure, unrelated-file and missing-symbol controls passed | 6 / 6 | 6 / 6 |
+| Questions that abstained on missing paired test observations | 16 / 16 | 16 / 16 |
+
+Both remaining strict mismatches were file-only ItsDangerous questions. They returned a verified chain for [issue #347](https://github.com/pallets/itsdangerous/issues/347), [PR #374](https://github.com/pallets/itsdangerous/pull/374), and [serializer typing changes in the same file](https://github.com/pallets/itsdangerous/blob/385c0eb7501b121b1fddafe19c547073f5a458a0/src/itsdangerous/timed.py#L20). The benchmark labels target issue #150. Asking for the timestamp function explicitly recovered issue #150 both before and after its file was moved with the new lookup. The controlled changes are synthetic file moves on real upstream trees.
+
+### Paired coverage measurements
+
+The updated pytest image includes Coverage.py. The two offline Docker snapshots for [ItsDangerous issue #150](https://github.com/pallets/itsdangerous/issues/150) used baseline and suite `c30678d19e37011890e2374cca04f7789e101793`, suite tree `f24ab812ce8bb5f94965fe67b405c2618b553247`, and image `sha256:45ca3ad811fd50a3981b4a9a238dcf88d184386970791152c002d39855ad9517`. Verified the saved API report `c0609baff6f94a2a902c882f93f80278` in Edge and checked that both displayed fractions matched the JSON.
+
+| Snapshot | Passed | Failed | Lines covered under src/ |
+| --- | ---: | ---: | ---: |
+| Original | 415 | 0 | 498 / 498 |
+| Replay omitting the timestamp fix | 317 | 98 | 489 / 496 |
+
+A separate diagnostic run ignored the Python deprecation warning in the unchanged upstream tests. The replay then passed 401 tests and failed 14, with 496 of 496 executable statements covered. The original again passed 415 of 415. The diagnostic illustrates that executing every line can still leave incorrect behavior. Coverage is measured inside the pytest process, with no subprocess coverage. Raw reports are in the ignored local state directory.
+
+### Risk ranking pilot
+
+Run `uv run python -m evaluation.risk_backtest .codedna/risk-backtest.json` to rank each affected file at the first parent of its known fix. Scores used only history available at that parent.
+
+| Later fix target | Risk rank | Churn-only rank |
+| --- | ---: | ---: |
+| Click progress-bar implementation | 5 of 44 | 8 of 44 |
+| ItsDangerous timestamp implementation | 4 of 12 | 6 of 12 |
+
+Both selected files ranked higher with the risk heuristic. These two previously investigated fixes form a retrospective pilot. Broad predictive validation requires a larger, independently labeled set of future defect windows and comparison files.
+
+Verification passed with 34 project tests, one opt-in Ollama skip, and the existing TestClient deprecation warning. Ruff, JavaScript syntax, and Git whitespace checks passed. The live benchmark artifacts are `.codedna/history-trace-full-before.json` and `.codedna/history-trace-after.json`. The coverage observation is `.codedna/coverage-dashboard.json` and the ranking pilot is `.codedna/risk-backtest.json`. Next, expand the independently labeled evaluation set and add tests for changes to function names before broadening lineage rules.

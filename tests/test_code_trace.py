@@ -67,3 +67,32 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
         repo, head, set(), "Signer.convert", store, key, historical=False
     )
     assert result is None and "No closing issue" in reason
+
+
+def test_path_history_crosses_exact_move_but_stops_at_copy(tmp_path):
+    git(tmp_path, "init", "--template=")
+    original = tmp_path / "module.py"
+    original.write_text("def convert():\n    return 1\n", encoding="utf-8")
+    git(tmp_path, "add", "module.py")
+    git(tmp_path, "commit", "-m", "Add module")
+    origin = out(tmp_path, "rev-parse", "HEAD")
+    git(tmp_path, "mv", "module.py", "moved.py")
+    git(tmp_path, "commit", "-m", "Move module")
+    move = out(tmp_path, "rev-parse", "HEAD")
+
+    assert list(code_trace._path_history(tmp_path, move, "moved.py")) == [
+        (move, "Move module", "moved.py", "module.py"),
+        (origin, "Add module", "module.py", "module.py"),
+    ]
+
+    (tmp_path / "copy.py").write_bytes((tmp_path / "moved.py").read_bytes())
+    git(tmp_path, "add", "copy.py")
+    git(tmp_path, "commit", "-m", "Copy module")
+    copy = out(tmp_path, "rev-parse", "HEAD")
+    assert list(code_trace._path_history(tmp_path, copy, "copy.py")) == [
+        (copy, "Copy module", "copy.py", "copy.py"),
+    ]
+
+    git(tmp_path, "mv", "moved.py", "ambiguous.py")
+    git(tmp_path, "commit", "-m", "Move a duplicated module")
+    assert list(code_trace._path_history(tmp_path, "HEAD", "ambiguous.py")) == []

@@ -43,7 +43,7 @@ uv run ruff check
 
 ## Scope
 
-Single-user loopback deployment. Standard SHA-1 repositories, first-parent timeline (200 revisions), up to 500 parsed Python files per snapshot, statically resolvable module imports. Replay supports linear and first-parent omission, applying a fix earlier, retaining an earlier function body and reversing a selected decision. The alternative tree and replay mapping are reported before the temporary object store is removed. The dashboard exposes GitHub issue and PR evidence, conflict resolution, saved JSON reports, static debt signals and explainable risk scores. Full merge-DAG reconstruction, measured coverage and risk calibration remain open. Remote imports have a Git timeout and require operator supervision for disk usage.
+Single-user loopback deployment. Standard SHA-1 repositories, first-parent timeline (200 revisions), up to 500 parsed Python files per snapshot, statically resolvable module imports. Replay supports linear and first-parent omission, applying a fix earlier, retaining an earlier function body and reversing a selected decision. The alternative tree and replay mapping are reported before the temporary object store is removed. The dashboard exposes GitHub issue and PR evidence, conflict resolution, saved JSON reports, static debt signals and explainable risk scores. The optional pytest image measures line coverage under `src/` in the pytest process. Full merge-DAG reconstruction and risk calibration remain open. Remote imports have a Git timeout and require operator supervision for disk usage.
 
 See [architecture](ARCHITECTURE.md), [research](RESEARCH.md), [security](SECURITY.md) and [verification status](PROGRESS.md).
 

@@ -1,0 +1,243 @@
+"""Run the live GitHub trace benchmark with an empty experiment registry."""
+
+import argparse
+import gc
+import json
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import quote
+
+from fastapi.testclient import TestClient
+
+from codedna.app import app
+from codedna.store import Store, git, out
+from codedna.verifier import UNKNOWN
+
+REPOSITORIES = (
+    {
+        "name": "click",
+        "revision": "f36d58bbd7f188178de2d4fe1d0292c510375ca7",
+        "merge": "150d1071d69c5cdad7de78590013ffe56cf9e3bb",
+        "issue": 3571,
+        "pr": 3769,
+        "path": "src/click/_termui_impl.py",
+        "symbol": "ProgressBar.render_finish",
+        "line": 156,
+        "unrelated": "src/click/parser.py",
+    },
+    {
+        "name": "itsdangerous",
+        "revision": "672971d66a2ef9f85151e53283113f33d642dabd",
+        "merge": "1a9b8d1f9968eb248bda69f39d373a6330b692ba",
+        "issue": 150,
+        "pr": 151,
+        "path": "src/itsdangerous/timed.py",
+        "symbol": "TimestampSigner.timestamp_to_datetime",
+        "line": 30,
+        "unrelated": "src/itsdangerous/encoding.py",
+    },
+)
+
+
+def cases(label, repo):
+    revision, issue, path, symbol, unrelated = (
+        label[key] for key in ("revision", "issue", "path", "symbol", "unrelated")
+    )
+    parent = out(repo, "rev-parse", label["merge"] + "^1")
+    return (
+        (
+            "issue",
+            revision,
+            f"Trace issue #{issue} through {path} to paired test results",
+            "code",
+        ),
+        ("file", revision, f"Trace {path} to paired test results", "code"),
+        ("function", revision, f"Trace {symbol} to paired test results", "code"),
+        (
+            "pre-closure",
+            parent,
+            f"Trace issue #{issue} through {path} to paired test results",
+            "none",
+        ),
+        (
+            "unrelated",
+            revision,
+            f"Trace issue #{issue} through {unrelated} to paired test results",
+            "closure",
+        ),
+        (
+            "missing",
+            revision,
+            "Trace MissingExample.nonexistent_method to paired test results",
+            "none",
+        ),
+    )
+
+
+def rename_fixture(store, repo, label, slug):
+    """Build one exact file move on top of the real pinned tree without a checkout."""
+    local = store.root / f"{label['name']}-rename-fixture"
+    shutil.copytree(repo, local / ".git")
+    old, revision = label["path"], label["revision"]
+    new = old.removesuffix(".py") + "_renamed.py"
+    git(local, "config", "core.bare", "false")
+    git(local, "read-tree", revision)
+    entry = out(local, "ls-tree", revision, "--", old)
+    mode, _, blob = entry.split("\t")[0].split()
+    git(local, "update-index", "--force-remove", "--", old)
+    git(local, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{new}")
+    tree = out(local, "write-tree")
+    stamp = int(out(local, "show", "-s", "--format=%ct", revision)) + 1
+    identity = f"CodeDNA benchmark <benchmark@localhost> {stamp} +0000"
+    commit = (
+        git(
+            local,
+            "hash-object",
+            "-w",
+            "-t",
+            "commit",
+            "--stdin",
+            input_bytes=(
+                f"tree {tree}\nparent {revision}\nauthor {identity}\n"
+                f"committer {identity}\n\nMove the benchmark Python file\n"
+            ).encode(),
+        )
+        .stdout.decode()
+        .strip()
+    )
+    git(local, "update-ref", "HEAD", commit)
+    item = store.ingest(str(local))
+    managed, _ = store.resolve(item["id"])
+    git(managed, "config", "remote.origin.url", slug)
+    return (
+        item,
+        managed,
+        (
+            ("renamed-file", commit, f"Trace {new} to paired test results", "code"),
+            (
+                "renamed-function",
+                commit,
+                f"Trace {label['symbol']} to paired test results",
+                "code",
+            ),
+        ),
+    )
+
+
+def score(repo, label, slug, case, answer):
+    name, revision, question, expected = case
+    code_url = f"{slug}/blob/{label['merge']}/{quote(label['path'])}"
+    prefix = [
+        ("issue", f"{slug}/issues/{label['issue']}"),
+        ("pull_request", f"{slug}/pull/{label['pr']}"),
+        ("commit", f"{slug}/commit/{label['merge']}"),
+    ]
+    closure = [*prefix]
+    valid = []
+    for chain in answer.get("chains", []):
+        nodes = chain["nodes"]
+        links = [(node["kind"], node.get("url")) for node in nodes]
+        if links == closure:
+            valid.append(expected == "closure")
+            continue
+        if len(nodes) != 4 or links[:3] != prefix or expected != "code":
+            valid.append(False)
+            continue
+        code = nodes[-1]
+        suffix = (code.get("url") or "").removeprefix(code_url)
+        source = out(repo, "show", f"{label['merge']}:{label['path']}").splitlines()
+        line = (
+            int(suffix[2:]) if suffix.startswith("#L") and suffix[2:].isdigit() else 0
+        )
+        valid.append(
+            code["kind"] == "code"
+            and code["path"] == label["path"]
+            and code["commit"] == label["merge"]
+            and code["diff_url"] == prefix[-1][1]
+            and (not suffix or 1 <= line <= len(source))
+            and (
+                not name.endswith("function")
+                or (
+                    line == label["line"]
+                    and f"def {label['symbol'].split('.')[-1]}(" in source[line - 1]
+                )
+            )
+        )
+    abstained = answer["classification"] == UNKNOWN
+    chains_correct = not valid if expected == "none" else bool(valid) and all(valid)
+    return {
+        "case": name,
+        "revision": revision,
+        "question": question,
+        "expected": expected,
+        "passed": abstained and chains_correct,
+        "abstained": abstained,
+        "correct_chains": sum(valid),
+        "returned_chains": len(valid),
+        "answer": answer["answer"],
+        "citations": [
+            [{"kind": node["kind"], "url": node.get("url")} for node in chain["nodes"]]
+            for chain in answer.get("chains", [])
+        ],
+    }
+
+
+def evaluate():
+    from pytest import MonkeyPatch
+
+    with (
+        TemporaryDirectory(prefix="codedna-trace-benchmark-") as root,
+        MonkeyPatch.context() as env,
+    ):
+        env.setenv("CODEDNA_STATE", root)
+        store = Store(root)
+        results = {}
+        with TestClient(app) as client:
+            for label in REPOSITORIES:
+                name = label["name"]
+                slug = f"https://github.com/pallets/{name}"
+                item = store.ingest(slug)
+                repo, head = store.resolve(item["id"])
+                assert not git(
+                    repo, "merge-base", "--is-ancestor", label["revision"], head
+                ).returncode
+                fixture, fixture_repo, rename_cases = rename_fixture(
+                    store, repo, label, slug
+                )
+                rows = []
+                for imported, source, questions in (
+                    (item, repo, cases(label, repo)),
+                    (fixture, fixture_repo, rename_cases),
+                ):
+                    for case in questions:
+                        _, revision, question, _ = case
+                        response = client.post(
+                            f"/api/repositories/{imported['id']}/ask",
+                            json={"commit": revision, "query": question},
+                        )
+                        response.raise_for_status()
+                        row = score(source, label, slug, case, response.json())
+                        rows.append(row)
+                        print(
+                            name,
+                            row["case"],
+                            "pass" if row["passed"] else row["answer"],
+                            flush=True,
+                        )
+                results[name] = {"imported_head": head, "labels": label, "cases": rows}
+        # sqlite connection context managers commit but close on collection.
+        # Collect the request-local connections before Windows removes the registry.
+        gc.collect()
+        return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    args.output.write_text(json.dumps(evaluate(), indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

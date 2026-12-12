@@ -687,7 +687,10 @@ function renderReport(report){
     if(tests.baseline?.counts || tests.alternative?.counts){
         const table=document.createElement('table');
         const header=table.createTHead().insertRow();
-        for(const label of ['Snapshot','Passed','Failed','Errors','Skipped','Exit','Wall time']){
+        const showCoverage=Boolean(tests.baseline?.line_coverage||tests.alternative?.line_coverage);
+        const columns=['Snapshot','Passed','Failed','Errors','Skipped','Exit','Wall time'];
+        if(showCoverage)columns.push('Line coverage (src/)');
+        for(const label of columns){
             const cell=document.createElement('th');
             cell.scope='col';
             cell.textContent=label;
@@ -701,6 +704,11 @@ function renderReport(report){
             const values=c?[label,+c.tests-c.failures-c.errors-c.skipped,c.failures,c.errors,
                 c.skipped,side.exit_code,side.wall_seconds+' s']:
                 [label,side.status||'Unavailable','—','—','—','—','—'];
+            if(showCoverage){
+                const coverage=side.line_coverage;
+                values.push(coverage?((100*coverage.covered/coverage.statements).toFixed(1)
+                    +'% ('+coverage.covered+'/'+coverage.statements+')'):'—');
+            }
             for(const value of values)row.insertCell().textContent=value;
         }
         panel.append(table);

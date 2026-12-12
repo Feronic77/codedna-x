@@ -11,7 +11,7 @@ from .analysis import redact, snapshot
 from .decisions import trace
 from .github_evidence import REMOTE, _get
 from .retain import resolve_function
-from .store import git, out
+from .store import git
 
 HISTORY_LIMIT = 60
 PR_LIMIT = 12
@@ -22,6 +22,74 @@ ISSUE_HINT = re.compile(
     r"\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?))\s+#([1-9][0-9]{0,8})\b",
     re.IGNORECASE,
 )
+COMMIT = re.compile(rb"[0-9a-f]{40}")
+
+
+def _unique_move(repo, commit, source, destination):
+    """Accept an exact move only when the blob identifies one path in each tree."""
+    parent = commit + "^1"
+    blob = git(repo, "rev-parse", f"{parent}:{source}", check=False)
+    if blob.returncode:
+        return False
+    oid = blob.stdout.strip()
+    for revision, path in ((parent, source), (commit, destination)):
+        entries = git(repo, "ls-tree", "-r", "-z", revision).stdout.split(b"\0")
+        matches = [
+            name
+            for item in entries
+            if item
+            for metadata, _, name in (item.partition(b"\t"),)
+            if metadata.endswith(b" " + oid)
+        ]
+        if matches != [path.encode("utf-8")]:
+            return False
+    return True
+
+
+def _path_history(repo, selected, current_path):
+    history = git(
+        repo,
+        "log",
+        f"-{HISTORY_LIMIT}",
+        "--first-parent",
+        "--diff-merges=first-parent",
+        "--follow",
+        "--find-renames=100%",
+        "--format=%H%x00%s",
+        "--name-status",
+        "-z",
+        selected,
+        "--",
+        current_path,
+    ).stdout
+    fields = iter(history.split(b"\0"))
+    field = next(fields, b"")
+    while COMMIT.fullmatch(field):
+        commit = field.decode("ascii")
+        subject = next(fields, b"").decode("utf-8", "replace")
+        status = next(fields, b"").lstrip(b"\n")
+        path = next(fields, b"").decode("utf-8", "replace")
+        previous_path = current_path
+        if status == b"R100":
+            destination = next(fields, b"").decode("utf-8", "replace")
+            if destination != current_path or not _unique_move(
+                repo, commit, path, destination
+            ):
+                return
+            previous_path = path
+        elif status == b"C100":
+            destination = next(fields, b"").decode("utf-8", "replace")
+            if destination != current_path:
+                return
+            # A copy starts its own lineage even when Git offers to follow its source.
+            status = b"A"
+        elif path != current_path or status not in {b"A", b"M"}:
+            return
+        yield commit, subject, current_path, previous_path
+        if status == b"A":
+            return
+        current_path = previous_path
+        field = next(fields, b"")
 
 
 def _definition(repo, revision, path, symbol):
@@ -84,25 +152,16 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
             None,
             "The Python file or function is missing or ambiguous at this revision.",
         )
-    path = candidates[0]
+    selected_path = candidates[0]
     origin = git(repo, "config", "--local", "--get", "remote.origin.url", check=False)
     remote = REMOTE.fullmatch(origin.stdout.decode("utf-8", "replace").strip())
     if not remote:
         return None, None, "A public GitHub origin is required for the closure chain."
     slug = "/".join(remote.groups())
-    history = out(
-        repo,
-        "log",
-        f"-{HISTORY_LIMIT}",
-        "--first-parent",
-        "--format=%H%x09%s",
-        selected,
-        "--",
-        path,
-    )
     matches = []
-    for row in history.splitlines():
-        sha, _, subject = row.partition("\t")
+    for sha, subject, path, previous_path in _path_history(
+        repo, selected, selected_path
+    ):
         hint = PR_HINT.search(subject)
         if not hint:
             continue
@@ -110,14 +169,16 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
         if symbol:
             parent = git(repo, "rev-parse", f"{sha}^1", check=False)
             if not parent.returncode:
-                before = _definition(repo, parent.stdout.decode().strip(), path, symbol)
+                before = _definition(
+                    repo, parent.stdout.decode().strip(), previous_path, symbol
+                )
             after = _definition(repo, sha, path, symbol)
             if after is None or (before and before[1] == after[1]):
                 continue
-        matches.append((sha, int(hint[1] or hint[2]), before, after))
+        matches.append((sha, int(hint[1] or hint[2]), path, before, after))
     # Prefer candidates with stored experiments, but require independent GitHub verification.
     matches.sort(key=lambda entry: not store.reports_for_intervention(key, entry[0]))
-    for sha, pr_number, before, after in matches[:PR_LIMIT]:
+    for sha, pr_number, path, before, after in matches[:PR_LIMIT]:
         for number in _pull_issues(slug, pr_number, sha):
             finding = trace(repo, selected, number, historical=historical)
             if finding.get("decision", {}).get("commit") != sha:
@@ -143,7 +204,15 @@ def discover(repo, selected, paths, symbol, store, key, *, historical):
                     ][:14],
                     "diff_url": finding["decision"]["url"],
                 }
-            return finding, code, None
+            return (
+                {
+                    **finding,
+                    "trace_path": path,
+                    "trace_selected_path": selected_path,
+                },
+                code,
+                None,
+            )
     return (
         None,
         None,
