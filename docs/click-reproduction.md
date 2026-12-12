@@ -34,4 +34,6 @@ The six failures exercise the final progress-bar position in iteration and manua
 
 ![Dashboard evidence chain for ProgressBar.render_finish](click-citation-chain.png)
 
+The evidence screenshot includes a Click source excerpt. Copyright 2014 Pallets. [Click's license at the pinned revision](https://github.com/pallets/click/blob/f36d58bbd7f188178de2d4fe1d0292c510375ca7/LICENSE.txt)
+
 ![Dashboard comparison for the later revision](click-paired-tests.png)

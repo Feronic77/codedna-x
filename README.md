@@ -1,18 +1,26 @@
 # CodeDNA X
 
-Explore historical Python dependency graphs and investigate what happens when a commit is omitted. Each comparison pins its baseline to an immutable Git commit. A reconstructed tree can exist even when its tests cannot run.
+CodeDNA X traces how Python repositories evolved and tests what would happen if a historical change had landed differently. In Click, omitting the progress-bar fix brought back six regression failures. The same pytest suite had zero failures on the original snapshot. [Reproduce the Click experiment](docs/click-reproduction.md) · [Inspect the measured results](docs/click-results.json)
 
 ## Run locally
 
-Use Git 2.50 or newer, Python 3.12+ and uv. From the project directory:
+Install Git 2.50 or newer, Python 3.12 or newer, and uv. The built-in invoice demo can be replayed without Docker, Ollama, or GitHub authentication once the project is cloned.
 
 ```powershell
+git clone https://github.com/Feronic77/codedna-x.git
+cd codedna-x
 uv sync --locked
 uv run python -m codedna.demo
 uv run uvicorn codedna.app:app --host 127.0.0.1 --port 8765
 ```
 
-Open [the dashboard](http://127.0.0.1:8765) or [the interactive API reference](http://127.0.0.1:8765/docs). Choose invoice-ledger, select “Correct the single-item pricing offset” in the timeline and reconstruct history. Inspect the changed paths, replayed commit mapping and graph snapshots. To explore a different repository, enter its public GitHub HTTPS URL or absolute local working-tree path. The import pins committed data and excludes working-tree edits, Git hooks and credentials.
+1. Open the dashboard and choose **invoice-ledger**.
+2. Set **Historical revision** to **Correct the single-item pricing offset**.
+3. In the counterfactual laboratory, keep **Omit commit** and **Replay only**, then select **Run experiment**. The report shows the changed paths and replayed commits.
+
+[Dashboard](http://127.0.0.1:8765) · [Interactive API reference](http://127.0.0.1:8765/docs)
+
+To explore a different repository, enter its public GitHub HTTPS URL or absolute local working-tree path. Imports use committed data and bypass working-tree edits, Git hooks, and credentials.
 
 Git objects → historical AST graph → cited retrieval → omission replay → paired test report.
 
@@ -41,4 +49,4 @@ See [architecture](ARCHITECTURE.md), [research](RESEARCH.md), [security](SECURIT
 
 [Contributing](CONTRIBUTING.md) · [Portfolio and interview materials](docs/portfolio.md)
 
-![Repository workspace captured during the browser test](docs/workspace.png)
+![Invoice demo workspace from a fresh checkout](docs/workspace.png)

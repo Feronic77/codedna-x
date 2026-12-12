@@ -420,3 +420,13 @@ Added contribution instructions and [résumé, LinkedIn, portfolio, and intervie
 Created the private Feronic77/codedna-x repository and pushed commit `24134606374f39878860c7ef894346e75bf53f16` to main. The [first hosted run](https://github.com/Feronic77/codedna-x/actions/runs/48927423084) passed on Windows and Ubuntu. Each runner passed 32 tests with two opt-in checks skipped and the existing Starlette warning. Ubuntu separately passed the paired Docker test and served the dashboard and seeded invoice repository through Compose. Live Ollama was checked locally in the previous milestone.
 
 The first run also reported the Node 20 deprecation for the checkout and uv setup actions. The workflow now pins Node 24 versions of both actions by commit and disables persistent checkout credentials.
+
+## Public release candidate review · 2026-12-12
+
+Reviewed the private repository at `fd98c1b420ed726c282de673fc2be9fc022d22dd`. The [second hosted CI run](https://github.com/Feronic77/codedna-x/actions/runs/48927600164) passed on Windows and Ubuntu, including the paired Docker and Compose checks on Ubuntu. The Node 20 annotation cleared.
+
+Scanned 243 historical blobs for common credential formats, user home paths, and sensitive filenames. The checks returned no matches. Reviewed the three existing PNGs and their metadata, verified the published-document paths and the Click counts in the structured result extract, and attributed the Click code shown in the evidence screenshot.
+
+From a fresh GitHub clone, installed locked dependencies, seeded the invoice demo, opened the dashboard and OpenAPI reference, checked cited import evidence, and reconstructed the invoice history in replay-only mode. That run omitted `7045247dd33207aae4aa9be8a22afd126d35a023` from baseline `1aee547e0c26c555035821b6c0bc16d0ae34970f` and returned alternative tree `766fbe50bd1262106acc27e21fc7b75472b858e3`. Updated the README and screenshot to match the verified flow. [Draft v0.1.0 release notes](docs/release-v0.1.0.md)
+
+Public visibility and release publication remain owner decisions.
