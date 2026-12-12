@@ -178,7 +178,7 @@ def test_decision_trace(history, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
         decisions,
         "lookup",
-        lambda repo, selected, query, historical: {
+        lambda repo, selected, query, historical, **kwargs: {
             "evidence": [] if selected == parent else [chain]
         },
     )

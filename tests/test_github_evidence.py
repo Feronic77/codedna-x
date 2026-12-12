@@ -94,6 +94,58 @@ def test_closure_uses_last_visible_event(history, monkeypatch):  # noqa: F811
     assert at(5) is None
 
 
+def test_related_merge_never_upgrades_unverified_closure(
+    history, tmp_path, monkeypatch  # noqa: F811
+):
+    source, (parent, merge, _) = history
+    state = tmp_path / "registry"
+    monkeypatch.setenv("CODEDNA_STATE", str(state))
+    store = Store(state)
+    item = store.ingest(str(source))
+    repo, _ = store.resolve(item["id"])
+    origin = "https://github.com/demo/example"
+    git(repo, "config", "remote.origin.url", origin)
+    public = {"nameWithOwner": "demo/example", "visibility": "PUBLIC"}
+    pr = {
+        "number": 8,
+        "url": f"{origin}/pull/8",
+        "mergedAt": "2020-01-02T00:00:00Z",
+        "mergeCommit": {"oid": merge, "url": f"{origin}/commit/{merge}"},
+        "repository": public,
+    }
+    issue = {
+        "url": f"{origin}/issues/7",
+        "closedByPullRequestsReferences": {"nodes": [pr]},
+        "timelineItems": {"nodes": []},
+    }
+    monkeypatch.setattr(github_evidence, "_closure_timeline", lambda *_: issue)
+    monkeypatch.setattr(
+        github_evidence, "_graphql_repository", lambda *_: {**public, "issue": issue}
+    )
+    client = TestClient(app)
+    route = f"/api/repositories/{item['id']}/ask"
+    for query in (
+        "Trace issue #7 through price.py to paired test results",
+        "Which PR closed issue #7?",
+    ):
+        result = client.post(route, json={"query": query, "commit": merge}).json()
+        assert result["classification"] == "Insufficient evidence"
+        assert result["evidence"] == result["claims"] == []
+        assert result.get("chains", []) == []
+        assert (
+            result["closure_gap"]["related_pull_requests"][0]["merge_commit"]["sha"]
+            == merge
+        )
+        result = client.post(route, json={"query": query, "commit": parent}).json()
+        assert "closure_gap" not in result
+
+    pr["repository"] = {**public, "visibility": "PRIVATE"}
+    result = client.post(
+        route, json={"query": "Which PR closed issue #7?", "commit": merge}
+    ).json()
+    assert "closure_gap" not in result
+
+
 def test_github_citations(history, tmp_path, monkeypatch):  # noqa: F811
     source, commits = history
     state = tmp_path / "registry"

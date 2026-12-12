@@ -58,9 +58,10 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
             "body": "Closes #7",
         }
 
-    def trace(repo, selected, number, *, historical, descriptions):
+    def trace(repo, selected, number, *, historical, descriptions, explain_closure):
         assert number == 7
         assert descriptions is False
+        assert explain_closure is False
         return {
             "issue": number,
             "chain": {"closing_pull_request": {"number": 8}},

@@ -309,7 +309,12 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
             if number in seen:
                 continue
             finding = trace(
-                repo, selected, number, historical=historical, descriptions=False
+                repo,
+                selected,
+                number,
+                historical=historical,
+                descriptions=False,
+                explain_closure=False,
             )
             if finding.get("decision", {}).get("commit") != sha:
                 continue

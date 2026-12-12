@@ -33,6 +33,21 @@ function citationLink(url,text){
     link.textContent=text;
     return link;
 }
+function renderClosureGap(gap,panel){
+    if(!gap)return;
+    const notice=document.createElement('p');
+    notice.append(citationLink(gap.issue_url,'Issue #'+gap.issue), ' · '+gap.reason);
+    const context=document.createElement('p');
+    context.textContent='GitHub currently links these pull requests. Their merges are reachable at the selected revision.';
+    const links=document.createElement('ul');
+    for(const pr of gap.related_pull_requests){
+        const item=document.createElement('li');
+        item.append(citationLink(pr.url,'Related PR #'+pr.number),' · ',
+            citationLink(pr.merge_commit.url,pr.merge_commit.sha.slice(0,12)));
+        links.append(item);
+    }
+    panel.append(notice,context,links);
+}
 function renderEvidenceChains(answer, panel){
     const summary=document.createElement('p');
     summary.textContent=answer.answer;
@@ -103,6 +118,7 @@ function askRepository(query, offset=0){
         const answer=await api(route()+'/ask',{query,commit:el('rev').value,trace_offset:offset});
         const evidence=el('evidence');
         if(!offset)evidence.textContent=answer.classification+' · '+answer.retriever+(answer.notice?' · '+answer.notice:'');
+        renderClosureGap(answer.closure_gap,evidence);
         if(answer.chains){
             evidence.querySelector('.trace-continuation')?.remove();
             renderEvidenceChains(answer,evidence);
@@ -350,6 +366,7 @@ function renderDecision(result){
         const reason=document.createElement('p');
         reason.textContent=result.reason;
         panel.append(reason);
+        renderClosureGap(result.closure_gap,panel);
         return;
     }
     const chain=document.createElement('p');

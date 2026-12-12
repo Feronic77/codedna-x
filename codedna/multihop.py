@@ -169,7 +169,10 @@ def ask_chain(repo, selected, store, key, query, *, historical, trace_offset=0):
 
 def _render_trace(repo, selected, store, key, finding, number, paths, code):
     if "chain" not in finding:
-        return _answer(finding["reason"])
+        answer = _answer(finding["reason"])
+        if "closure_gap" in finding:
+            answer["closure_gap"] = finding["closure_gap"]
+        return answer
     chain = finding["chain"]
     closing = chain["closing_pull_request"]
     decision = finding["decision"]

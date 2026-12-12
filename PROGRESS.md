@@ -552,3 +552,13 @@ Added `evaluation.risk_followup` to compare independently reviewed fixes against
 Four controlled tests passed, covering tied ranks, duplicate target paths, out-of-window merges, mismatched paths, older review heads, and incomplete rosters. Invoked the CLI on the real frozen snapshot before the close date. It refused to read outcome labels or create a report. No study results have been scored. [Study protocol and command](docs/prospective-risk-study.md#produce-the-final-comparison)
 
 The Docker-enabled suite passed 46 tests with one opt-in skip. The four-test scorer check was rerun after adding the aggregate report case and passed. The existing Starlette warning remains. Ruff and Git whitespace checks passed.
+
+## v0.3.0 public release · 2026-12-12
+
+With owner approval, fast-forwarded main to `80943f7396d9a3b4c2c0d4b2f3b564df3c534a17` and published [CodeDNA X v0.3.0](https://github.com/Feronic77/codedna-x/releases/tag/v0.3.0). Verified that the published tag resolves to that reviewed commit and that the public latest-release URL returns v0.3.0 without authentication. The tagged commit passed [Windows and Ubuntu CI](https://github.com/Feronic77/codedna-x/actions/runs/48958236701). The edited-move and prospective-scoring changes are follow-up work.
+
+## Explain incomplete issue closure · 2026-12-12
+
+Explicit issue traces, direct closure lookups, and the decision view can now display related PRs when the issue's close timeline cannot verify the closer. The diagnostics confirm public repository identity and reachable merge commits at the selected revision. They distinguish links observed through GitHub today from historical verification. Diagnostics stay outside verified citation chains and do not contribute paired test evidence. File-first and function-first candidate discovery skip the extra request.
+
+Verified live in Edge at Jinja revision `767b23617628419ae3709ccfb02f9602ae9fe51f`. The issue #2027 trace and architecture view showed [related PR #2029](https://github.com/pallets/jinja/pull/2029) and merge `1dc04bccf9384cced4262d7ca7157638b0ebd970`, with insufficient closure evidence. Selecting the merge's first parent hid the association. Controlled API tests also check that private PRs do not appear and that related merges cannot upgrade a closure claim.

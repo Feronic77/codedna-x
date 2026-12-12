@@ -59,6 +59,23 @@ query($owner: String!, $repo: String!, $number: Int!) {
   }
 }
 """
+ASSOCIATION_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    nameWithOwner
+    visibility
+    issue(number: $number) {
+      url
+      closedByPullRequestsReferences(first: 5, includeClosedPrs: true) {
+        nodes {
+          number url mergedAt mergeCommit { oid url }
+          repository { nameWithOwner visibility }
+        }
+      }
+    }
+  }
+}
+"""
 
 
 def _gh_rest(cli, endpoint):
@@ -278,7 +295,65 @@ def _closing_pr(repo, commit, slug, number, cutoff):
     }
 
 
-def lookup(repo, commit, query, historical):
+def _closure_gap(repo, commit, slug, number, cutoff):
+    issue_url = f"https://github.com/{slug}/issues/{number}"
+    try:
+        remote = _graphql_repository(slug, ASSOCIATION_QUERY, "-F", f"number={number}")
+        if not isinstance(remote, dict) or not _is_public_repo(remote, slug):
+            return None
+        issue = remote.get("issue") or {}
+        if issue.get("url", "").lower() != issue_url.lower():
+            return None
+        nodes = (issue.get("closedByPullRequestsReferences") or {}).get("nodes") or []
+        links = []
+        for pr in nodes[:5]:
+            if not pr or not _is_public_repo(pr.get("repository") or {}, slug):
+                continue
+            pr_url = f"https://github.com/{slug}/pull/{pr['number']}"
+            if pr["url"].lower() != pr_url.lower():
+                continue
+            remote_merge = pr.get("mergeCommit") or {}
+            merge = _merge_link(
+                repo,
+                commit,
+                slug,
+                {
+                    "merged": bool(pr["mergedAt"]),
+                    "merge_commit_sha": remote_merge.get("oid"),
+                    "merged_at": pr["mergedAt"],
+                },
+                cutoff,
+            )
+            if (
+                merge
+                and merge["url"].lower() == (remote_merge.get("url") or "").lower()
+            ):
+                links.append(
+                    {"number": pr["number"], "url": pr_url, "merge_commit": merge}
+                )
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        return None
+    if not links:
+        return None
+    return {
+        "issue": number,
+        "issue_url": issue_url,
+        "observed_at": datetime.now(UTC).isoformat(),
+        "reason": "The issue timeline did not verify a closing PR at this revision.",
+        "related_pull_requests": links,
+    }
+
+
+def _is_public_repo(record, slug):
+    name = record.get("nameWithOwner")
+    return (
+        isinstance(name, str)
+        and name.lower() == slug.lower()
+        and record.get("visibility") == "PUBLIC"
+    )
+
+
+def lookup(repo, commit, query, historical, *, explain_closure=True):
     """Return a GitHub answer for supported lookup forms, or delegate to local Q&A."""
     exact = LOOKUP.fullmatch(query.strip())
     search = TOPIC.fullmatch(query.strip())
@@ -318,6 +393,10 @@ def lookup(repo, commit, query, historical):
                     }
                 ],
             )
+        elif explain_closure:
+            gap = _closure_gap(repo, commit, slug, number, cutoff)
+            if gap:
+                result["closure_gap"] = gap
         return result
     label = "pr" if merge_query else (exact or search)["kind"]
     kind = _kind(label.lower()) if label else None

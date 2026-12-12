@@ -29,19 +29,27 @@ def _description(api_path, url, cutoff):
     }
 
 
-def trace(repo, selected, issue_number, *, historical, descriptions=True):
+def trace(
+    repo, selected, issue_number, *, historical, descriptions=True, explain_closure=True
+):
     result = {
         "status": "Insufficient evidence",
         "revision": selected,
         "issue": issue_number,
     }
     answer = lookup(
-        repo, selected, f"Which PR closed issue #{issue_number}?", historical
+        repo,
+        selected,
+        f"Which PR closed issue #{issue_number}?",
+        historical,
+        explain_closure=explain_closure,
     )
     if not answer or not answer["evidence"]:
         result["reason"] = (
             "No verified closing pull request and merge were found at this revision."
         )
+        if answer and "closure_gap" in answer:
+            result["closure_gap"] = answer["closure_gap"]
         return result
     issue = answer["evidence"][0]
     closure = issue["closing_pull_request"]
