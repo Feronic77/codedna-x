@@ -414,3 +414,9 @@ Updated the Windows and Linux GitHub Actions workflow to select Python 3.12 expl
 Locked dependency sync, Ruff, JavaScript syntax, and Git diff checks passed. The default pytest run passed 32 tests with two opt-in checks skipped. The paired Docker check passed separately. Ollama first refused the connection while stopped and then timed out during the cold run. After a direct embedding completed, the separate semantic retrieval test passed in 28.93 seconds. The existing Starlette TestClient deprecation warning remains.
 
 Added contribution instructions and [résumé, LinkedIn, portfolio, and interview drafts](docs/portfolio.md) using the measured Click results. The checkout has no Git remote. Hosted CI is pending an owner-approved repository destination and push.
+
+## First hosted GitHub Actions run · 2026-12-12
+
+Created the private Feronic77/codedna-x repository and pushed commit `24134606374f39878860c7ef894346e75bf53f16` to main. The [first hosted run](https://github.com/Feronic77/codedna-x/actions/runs/48927423084) passed on Windows and Ubuntu. Each runner passed 32 tests with two opt-in checks skipped and the existing Starlette warning. Ubuntu separately passed the paired Docker test and served the dashboard and seeded invoice repository through Compose. Live Ollama was checked locally in the previous milestone.
+
+The first run also reported the Node 20 deprecation for the checkout and uv setup actions. The workflow now pins Node 24 versions of both actions by commit and disables persistent checkout credentials.
