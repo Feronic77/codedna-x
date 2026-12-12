@@ -1,5 +1,7 @@
 name: CI
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   checks:
     strategy:
@@ -9,8 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked
+      - run: uv sync --locked --python 3.12
       - run: uv run ruff check
+      - run: node --check codedna/web/ui.js
       - run: uv run python -m pytest
       - if: runner.os == 'Linux'
         run: docker pull python:3.12-slim
@@ -18,3 +21,18 @@ jobs:
         run: uv run python -m pytest -q tests/test_docker.py
         env:
           CODEDNA_ENABLE_TESTS: '1'
+      - name: Smoke test the Compose dashboard
+        if: runner.os == 'Linux'
+        run: |
+          docker compose up --build --detach
+          docker compose exec -T app /app/.venv/bin/python -m codedna.demo
+          curl --fail --silent --show-error --max-time 5 --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8765/ --output dashboard.html
+          curl --fail --silent --show-error http://127.0.0.1:8765/api/repositories --output repositories.json
+          grep -F 'Repository workspace' dashboard.html
+          grep -F 'invoice-ledger' repositories.json
+      - name: Collect Compose logs on failure
+        if: failure() && runner.os == 'Linux'
+        run: docker compose logs
+      - name: Stop Compose
+        if: always() && runner.os == 'Linux'
+        run: docker compose down

@@ -39,4 +39,6 @@ Single-user loopback deployment. Standard SHA-1 repositories, first-parent timel
 
 See [architecture](ARCHITECTURE.md), [research](RESEARCH.md), [security](SECURITY.md) and [verification status](PROGRESS.md).
 
+[Contributing](CONTRIBUTING.md) · [Portfolio and interview materials](docs/portfolio.md)
+
 ![Repository workspace captured during the browser test](docs/workspace.png)
