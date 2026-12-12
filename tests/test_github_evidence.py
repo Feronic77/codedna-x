@@ -193,3 +193,37 @@ def test_github_citations(history, tmp_path, monkeypatch):  # noqa: F811
     assert client.post(route, json={"query": "invoice imports price"}).json()[
         "evidence"
     ]
+
+
+def test_batch_candidates_require_public_repo_and_preserve_fallback(monkeypatch):
+    data = {
+        "nameWithOwner": "demo/example",
+        "visibility": "PUBLIC",
+        "pr1": {
+            "url": "https://github.com/demo/example/pull/1",
+            "merged": True,
+            "mergeCommit": {"oid": "a" * 40},
+            "body": "Closes #2",
+        },
+        "pr3": None,
+    }
+
+    def request(slug, query):
+        assert slug == "demo/example"
+        assert query.count("pr1:") == 1
+        assert "pr3:" in query
+        return data
+
+    monkeypatch.setattr(github_evidence, "_graphql_repository", request)
+    assert github_evidence.public_pull_records("demo/example", [1, 3, 1]) == {
+        1: {
+            "html_url": "https://github.com/demo/example/pull/1",
+            "merged": True,
+            "merge_commit_sha": "a" * 40,
+            "body": "Closes #2",
+        },
+    }
+    data["visibility"] = "PRIVATE"
+    assert github_evidence.public_pull_records("demo/example", [1, 3]) == {}
+    monkeypatch.setattr(github_evidence, "_graphql_repository", lambda *_: None)
+    assert github_evidence.public_pull_records("demo/example", [1, 3]) is None

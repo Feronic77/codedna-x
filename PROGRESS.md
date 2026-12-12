@@ -524,3 +524,11 @@ Froze risk and churn ranks for 511 files in Black, Packaging, and attrs. Verifie
 Prepared the project and lockfile version bump and [draft release notes](docs/release-v0.3.0.md).
 
 After restarting Docker Desktop, the candidate passed 35 tests with one opt-in Ollama skip and the existing TestClient warning. Locked dependency sync, Ruff, JavaScript syntax, and the local Compose dashboard smoke check passed. The seeded demo revision was `d08fd30d7970222a960648b763df092307da2d52`. Hosted CI for v0.3.0 awaits owner approval to push the candidate to the public repository.
+
+## Trace lookup performance · 2026-12-12
+
+Batched candidate PR metadata reads by page through the authenticated GitHub CLI. The batch checks public repository identity, and the existing REST fallback remains available. Multi-hop traces skip the prose lookups used by architectural decision views. Exact merge matching, issue closure events, revision cutoffs and local ancestry checks remain in the citation path.
+
+All nine confirmation questions returned identical citations, choices, offsets, classifications and scoring before and after. In a serial repeat using a clean checkout of `a6366d0` as baseline, the typing-extensions file query took 95.84 s before and 18.06 s after across two pages. The Jinja file query took 72.29 s before and 23.67 s after. An earlier comparison with concurrent local checks had different timings, including a slower Jinja response. These are live-network samples. [Timing and methodology](docs/heldout-evaluation.md#batched-pr-lookups)
+
+The Docker-enabled suite passed 36 tests with one opt-in skip. The additional exact-merge regression also passed in isolation. Ruff, JavaScript syntax and Git whitespace checks passed. Raw artifacts remain under `.codedna` with names beginning `v03-performance-` and `v03-serial-`.

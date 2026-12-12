@@ -5,7 +5,25 @@ from codedna import code_trace
 from codedna.store import Store, git, out
 
 
+def test_batched_candidate_still_requires_its_exact_merge(monkeypatch):
+    def no_rest(*_args):
+        raise AssertionError("A successful batch does not need a REST lookup")
+
+    monkeypatch.setattr(code_trace, "_get", no_rest)
+    records = {
+        8: {
+            "merged": True,
+            "merge_commit_sha": "a" * 40,
+            "html_url": "https://github.com/demo/example/pull/8",
+            "body": "Closes #7",
+        }
+    }
+    assert code_trace._pull_issues("demo/example", 8, "b" * 40, records) == []
+    assert code_trace._pull_issues("demo/example", 8, "a" * 40, records) == [7]
+
+
 def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(code_trace, "public_pull_records", lambda *_: None)
     source = tmp_path / "source"
     source.mkdir()
     git(source, "init", "--template=")
@@ -38,8 +56,9 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
             "body": "Closes #7",
         }
 
-    def trace(repo, selected, number, *, historical):
+    def trace(repo, selected, number, *, historical, descriptions):
         assert number == 7
+        assert descriptions is False
         return {
             "issue": number,
             "chain": {"closing_pull_request": {"number": 8}},

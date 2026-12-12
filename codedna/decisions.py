@@ -29,7 +29,7 @@ def _description(api_path, url, cutoff):
     }
 
 
-def trace(repo, selected, issue_number, *, historical):
+def trace(repo, selected, issue_number, *, historical, descriptions=True):
     result = {
         "status": "Insufficient evidence",
         "revision": selected,
@@ -49,17 +49,18 @@ def trace(repo, selected, issue_number, *, historical):
     sha = merge["sha"]
     parent = out(repo, "rev-parse", f"{sha}^1")
     slug = issue["url"].removeprefix("https://github.com/").split("/issues/")[0]
-    cutoff = (
-        datetime.fromisoformat(out(repo, "show", "-s", "--format=%cI", selected))
-        if historical
-        else None
-    )
-    proposals = _description(
-        f"/repos/{slug}/issues/{issue_number}", issue["url"], cutoff
-    )
-    pull_request = _description(
-        f"/repos/{slug}/pulls/{closure['number']}", closure["url"], cutoff
-    )
+    if descriptions:
+        cutoff = (
+            datetime.fromisoformat(out(repo, "show", "-s", "--format=%cI", selected))
+            if historical
+            else None
+        )
+        result["issue_description"] = _description(
+            f"/repos/{slug}/issues/{issue_number}", issue["url"], cutoff
+        )
+        result["pr_description"] = _description(
+            f"/repos/{slug}/pulls/{closure['number']}", closure["url"], cutoff
+        )
     entries = git(
         repo, "diff", "--no-renames", "--name-status", "-z", parent, sha
     ).stdout.split(b"\0")
@@ -88,8 +89,6 @@ def trace(repo, selected, issue_number, *, historical):
     result.update(
         status="Supported by repository evidence",
         chain=issue,
-        issue_description=proposals,
-        pr_description=pull_request,
         decision={
             "commit": sha,
             "parent": parent,

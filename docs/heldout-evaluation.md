@@ -55,3 +55,14 @@ uv run python -m evaluation.heldout .codedna/v03-confirmation-results.json --mod
 The typing-extensions file trace recovered issue #556 on the second page while retaining issue #645. The two requests took 36.288 and 41.430 seconds, for 77.718 seconds of response time. This was one local run with live GitHub responses and no saved experiment reports. [Older fix](https://github.com/python/typing_extensions/pull/557) · [Later fix](https://github.com/python/typing_extensions/pull/646)
 
 The three Jinja misses were retained. GitHub's PR metadata associated issues #2027 and #1253 with the labeled PRs, but the issues' explicit close events had no recorded PR closer. The #1253 close event and its merge were also outside the selected revision. As a result, the verified closure required by the labels was unavailable. The unrelated-file case correctly abstained and also lacked the expected partial evidence chain. [Jinja issue #2027](https://github.com/pallets/jinja/issues/2027) · [Jinja issue #1253](https://github.com/pallets/jinja/issues/1253)
+
+### Batched PR lookups
+
+A separate before-and-after check on all nine confirmation queries returned the same citations, choices, offsets, classifications, and label outcomes. The two file queries were then timed serially with the same pinned repositories and label definitions.
+
+| File trace | Requests | Candidate baseline | Batched lookup |
+| --- | ---: | ---: | ---: |
+| typing-extensions ambiguity | 2 | 95.84 s | 18.06 s |
+| Jinja utils | 1 | 72.29 s | 23.67 s |
+
+The baseline used a clean checkout of `a6366d0`. These are single live-network measurements. An earlier comparison with concurrent checks had different timings, including a slower Jinja response. The batching reduces the number of PR lookup requests, and elapsed time still varies with network conditions and local load.

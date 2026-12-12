@@ -156,7 +156,7 @@ def _merge_link(repo, commit, slug, record, cutoff):
     }
 
 
-def _closure_timeline(slug, number):
+def _graphql_repository(slug, query, *fields):
     owner, name = slug.split("/")
     cli = shutil.which("gh")
     if not cli:
@@ -169,22 +169,62 @@ def _closure_timeline(slug, number):
             "--hostname",
             "github.com",
             "-f",
-            f"query={CLOSURE_QUERY}",
+            f"query={query}",
             "-f",
             f"owner={owner}",
             "-f",
             f"repo={name}",
-            "-F",
-            f"number={number}",
+            *fields,
         ],
         capture_output=True,
         check=False,
         timeout=8,
     )
-    if response.returncode:
+    if response.returncode or len(response.stdout) > REST_LIMIT:
         return None
-    repository = json.loads(response.stdout).get("data", {}).get("repository") or {}
-    return repository.get("issue")
+    return (json.loads(response.stdout).get("data") or {}).get("repository")
+
+
+def _closure_timeline(slug, number):
+    repository = _graphql_repository(slug, CLOSURE_QUERY, "-F", f"number={number}")
+    return repository.get("issue") if repository else None
+
+
+def public_pull_records(slug, numbers):
+    """Read one bounded page of candidate PRs, preserving REST fallback on failure."""
+    if not numbers:
+        return {}
+    aliases = " ".join(
+        f"pr{number}: pullRequest(number: {number}) {{ url merged mergeCommit {{ oid }} body }}"
+        for number in dict.fromkeys(numbers)
+    )
+    query = (
+        "query($owner: String!, $repo: String!) {"
+        " repository(owner: $owner, name: $repo) { nameWithOwner visibility "
+        + aliases
+        + " } }"
+    )
+    try:
+        data = _graphql_repository(slug, query)
+        if not data:
+            return None
+        name = data["nameWithOwner"]
+        if not isinstance(name, str):
+            return None
+        if data["visibility"] != "PUBLIC" or name.lower() != slug.lower():
+            return {}
+        return {
+            number: {
+                "html_url": record["url"],
+                "merged": record["merged"],
+                "merge_commit_sha": (record["mergeCommit"] or {}).get("oid"),
+                "body": record["body"],
+            }
+            for number in dict.fromkeys(numbers)
+            if (record := data[f"pr{number}"])
+        }
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        return None
 
 
 def _closing_pr(repo, commit, slug, number, cutoff):

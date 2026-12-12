@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from .analysis import redact, snapshot
 from .decisions import trace
-from .github_evidence import REMOTE, _get
+from .github_evidence import REMOTE, _get, public_pull_records
 from .retain import function_scope, resolve_function
 from .store import git
 
@@ -180,11 +180,14 @@ def _function_history(repo, selected, path, symbol):
             return
 
 
-def _pull_issues(slug, number, sha):
-    try:
-        pr = _get(f"/repos/{slug}/pulls/{number}")
-    except (URLError, TimeoutError, ValueError):
-        return []
+def _pull_issues(slug, number, sha, records):
+    if records is None:
+        try:
+            pr = _get(f"/repos/{slug}/pulls/{number}")
+        except (URLError, TimeoutError, ValueError):
+            return []
+    else:
+        pr = records.get(number, {})
     if (
         pr.get("merged") is not True
         or pr.get("merge_commit_sha") != sha
@@ -248,14 +251,17 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
     seen = set()
     offset = 0 if symbol else offset
     stop = min(offset + PR_LIMIT, len(matches))
+    records = public_pull_records(slug, [entry[1] for entry in matches[offset:stop]])
     verified_prs = 0
     for index in range(offset, stop):
         sha, pr_number, path, historical_symbol, before, after = matches[index]
         count = len(results)
-        for number in _pull_issues(slug, pr_number, sha):
+        for number in _pull_issues(slug, pr_number, sha, records):
             if number in seen:
                 continue
-            finding = trace(repo, selected, number, historical=historical)
+            finding = trace(
+                repo, selected, number, historical=historical, descriptions=False
+            )
             if finding.get("decision", {}).get("commit") != sha:
                 continue
             if finding["chain"]["closing_pull_request"]["number"] != pr_number:

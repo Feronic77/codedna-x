@@ -99,7 +99,9 @@ def ask_chain(repo, selected, store, key, query, *, historical, trace_offset=0):
     continuation = {}
     if issue:
         number = int(issue[1])
-        finding = trace(repo, selected, number, historical=historical)
+        finding = trace(
+            repo, selected, number, historical=historical, descriptions=False
+        )
     else:
         if len(names) > 1 or len(paths) > 1:
             return _answer("Select one Python file or function to trace at a time.")
