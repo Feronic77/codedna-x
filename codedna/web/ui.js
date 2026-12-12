@@ -655,6 +655,70 @@ function renderConflict(report, panel){
     };
     panel.append(help,form);
 }
+function mergeHistory(report){
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');
+    const content=document.createElement('div');
+    summary.textContent='Merge history';
+    content.setAttribute('aria-live','polite');
+    details.append(summary,content);
+    const url=route()+'/experiments/'+report.id+'/history';
+    let loaded=false;
+    details.ontoggle=async()=>{
+        if(!details.open||loaded)return;
+        loaded=true;
+        content.textContent='Loading merge history…';
+        try{
+            const history=await api(url);
+            const description=document.createElement('p');
+            description.textContent='Original Git parent links. A side-branch commit linked to a replayed merge contributes to that merge’s ancestry. The replay applied the merge’s first-parent change as one step.';
+            const list=document.createElement('ul');
+            list.className='merge-history';
+            const visible=new Set(history.nodes.map(node=>node.commit));
+            function commitLink(sha){
+                const text=sha.slice(0,12);
+                if(!visible.has(sha))return text+(sha===history.base?' (replay base)':' (outside view)');
+                const link=document.createElement('a');
+                link.href='#merge-history-'+sha;
+                link.textContent=text;
+                link.title=sha;
+                return link;
+            }
+            const labels={replayed:'Replayed directly',omitted:'Omitted',stopped:'Replay stopped here',original_only:'Original history'};
+            for(const node of history.nodes){
+                const item=document.createElement('li');
+                item.id='merge-history-'+node.commit;
+                item.tabIndex=-1;
+                const heading=document.createElement('strong');
+                heading.textContent=node.commit.slice(0,12)+' · '+labels[node.replay_status]+' · '+node.subject;
+                heading.title=node.commit;
+                item.append(heading);
+                node.parents.forEach((parent,index)=>{
+                    const edge=document.createElement('div');
+                    edge.append((index===0?'First parent: ':'Merge parent: '),commitLink(parent));
+                    item.append(edge);
+                });
+                for(const merge of node.introduced_by_replayed_merges){
+                    const edge=document.createElement('div');
+                    edge.append('Original side-branch ancestry of replayed merge: ',commitLink(merge));
+                    item.append(edge);
+                }
+                list.append(item);
+            }
+            content.replaceChildren(description,list);
+            if(history.truncated||history.ancestry_truncated){
+                const limit=document.createElement('p');
+                limit.textContent='This view is limited to 80 commits in the original history and 80 side-branch commits per replayed merge.';
+                content.append(limit);
+            }
+        }catch(error){
+            content.textContent='Could not load merge history. Close and reopen to retry. '+error.message;
+            loaded=false;
+        }
+    };
+    return details;
+}
+
 function renderReport(report){
     const panel=el('report');
     panel.replaceChildren();
@@ -702,7 +766,7 @@ function renderReport(report){
     if(report.replay_mode==='first_parent'){
         const replay=document.createElement('p');
         replay.textContent='First-parent replay · '+report.replay.length+' downstream commits applied';
-        panel.append(replay);
+        panel.append(replay,mergeHistory(report));
     }
     if(report.decision?.subject){
         const decision=document.createElement('p');

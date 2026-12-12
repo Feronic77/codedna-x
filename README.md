@@ -18,6 +18,8 @@ uv run uvicorn codedna.app:app --host 127.0.0.1 --port 8765
 2. Set **Historical revision** to **Correct the single-item pricing offset**.
 3. In the counterfactual laboratory, keep **Omit commit** and **Replay only**, then select **Run experiment**. The report shows the changed paths and replayed commits.
 
+For a first-parent omission report, open **Merge history** to follow the original parent links and see which commits were omitted, replayed directly, or linked through the ancestry of a replayed merge.
+
 [Dashboard](http://127.0.0.1:8765) · [Interactive API reference](http://127.0.0.1:8765/docs)
 
 To explore a different repository, enter its public GitHub HTTPS URL or absolute local working-tree path. Imports use committed data and bypass working-tree edits, Git hooks, and credentials.

@@ -21,6 +21,7 @@ from .github_evidence import lookup
 from .multihop import ask_chain
 from .pytest_runner import run_upstream
 from .replay import experiment
+from .replay_history import replay_history
 from .retain import retain_function
 from .retrieve import ask
 from .risk import assess_risk
@@ -431,6 +432,14 @@ def experiment_reports(key: str):
 @app.get("/api/repositories/{key}/experiments/{report_id}")
 def experiment_report(key: str, report_id: str):
     return registry().report(key, report_id)
+
+
+@app.get("/api/repositories/{key}/experiments/{report_id}/history")
+def experiment_history(key: str, report_id: str):
+    store = registry()
+    report = store.report(key, report_id)
+    repo, head = store.resolve(key)
+    return replay_history(repo, head, report)
 
 
 app.mount(

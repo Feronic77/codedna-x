@@ -1,5 +1,7 @@
+from fastapi.testclient import TestClient
 from test_store import fingerprint, history  # noqa: F401
 
+from codedna.app import app
 from codedna.replay import experiment
 from codedna.store import Store, git, out
 
@@ -30,17 +32,22 @@ def test_omit(history, tmp_path):  # noqa: F811
     assert fingerprint(source) == before
 
 
-def test_first_parent_omission_replays_downstream_merge_once(history, tmp_path):  # noqa: F811
+def test_first_parent_merge_history(history, tmp_path, monkeypatch):  # noqa: F811
     source, (initial, fix, successor) = history
     store = Store(tmp_path / "state")
-    repo, _ = store.resolve(store.ingest(str(source))["id"])
 
     def merge(tree_commit, first, second):
-        tree = out(repo, "rev-parse", f"{tree_commit}^{{tree}}")
-        return out(repo, "commit-tree", tree, "-p", first, "-p", second, "-m", "Merge")
+        tree = out(source, "rev-parse", f"{tree_commit}^{{tree}}")
+        return out(
+            source, "commit-tree", tree, "-p", first, "-p", second, "-m", "Merge"
+        )
 
     omitted = merge(fix, initial, fix)
     downstream = merge(successor, omitted, successor)
+    git(source, "update-ref", "HEAD", downstream)
+    source_before = fingerprint(source)
+    key = store.ingest(str(source))["id"]
+    repo, _ = store.resolve(key)
     before = fingerprint(repo)
 
     def inspect(lab, original, alternative):
@@ -67,7 +74,40 @@ def test_first_parent_omission_replays_downstream_merge_once(history, tmp_path):
         (downstream, omitted)
     ]
     assert report["tests"]["status"] == "Verified"
+    saved = store.save_report(key, "replay", report)
+    monkeypatch.setenv("CODEDNA_STATE", str(store.root))
+    client = TestClient(app)
+    url = f"/api/repositories/{key}/experiments/{saved['id']}/history"
+    response = client.get(url)
+    assert response.status_code == 200, response.text
+    graph = response.json()
+    assert (graph["baseline"], graph["base"]) == (downstream, initial)
+    assert not graph["truncated"] and not graph["ancestry_truncated"]
+    nodes = {node["commit"]: node for node in graph["nodes"]}
+    assert nodes[downstream]["parents"] == [omitted, successor]
+    assert nodes[omitted]["parents"] == [initial, fix]
+    assert nodes[omitted]["replay_status"] == "omitted"
+    assert nodes[downstream]["replay_status"] == "replayed"
+    assert nodes[downstream]["alternative"] == report["alternative"]
+    assert nodes[successor]["replay_status"] == "original_only"
+    assert nodes[successor]["introduced_by_replayed_merges"] == [downstream]
+    assert nodes[fix]["introduced_by_replayed_merges"] == []
+    assert store.report(key, saved["id"]) == saved
+    assert client.get(url.replace(key, "another-repository")).status_code == 400
+    stopped = store.save_report(
+        key, "replay", dict(report, status="Conflict", failed=downstream, replay=[])
+    )
+    stopped_graph = client.get(url.replace(saved["id"], stopped["id"])).json()
+    assert stopped_graph["nodes"][0]["replay_status"] == "stopped"
+    assert all(
+        not node["introduced_by_replayed_merges"] for node in stopped_graph["nodes"]
+    )
+    monkeypatch.setattr("codedna.replay_history.DISPLAY_LIMIT", 1)
+    clipped = client.get(url).json()
+    assert clipped["truncated"] and len(clipped["nodes"]) == 1
+    assert clipped["nodes"][0]["parents"] == [omitted, successor]
     assert fingerprint(repo) == before
+    assert fingerprint(source) == source_before
 
 
 def test_apply_fix_earlier(history, tmp_path):  # noqa: F811
