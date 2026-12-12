@@ -544,3 +544,11 @@ File-first and function-first history now follow an edited move when Git reports
 Run `uv run python -m evaluation.history_trace .codedna/v03-edited-move-verified.json --edited-move` to reproduce the live check. It adds an edited file move and a separate symbol rename over pinned Click and ItsDangerous commits in managed fixtures. The suite checks the historical links and the inference note through the Q&A API. The prospective risk study still closes January 11, 2027.
 
 The live benchmark passed 18 of 18 questions. All six edited-move cases included the inference note, and all 18 answers abstained on missing paired test outcomes. The Docker-enabled local suite passed 43 tests with one opt-in Ollama skip and the existing Starlette warning. Ruff, JavaScript syntax, and Git whitespace checks passed. The edited-move change is a separate local commit after the hosted release candidate.
+
+## Prospective risk follow-up scorer · 2026-12-12
+
+Added `evaluation.risk_followup` to compare independently reviewed fixes against the frozen risk and churn ranks. It checks the snapshot SHA-256, refuses an open window, verifies merge timestamps and first-parent ancestry, and checks each labeled production path against the pinned fix diff. The report records both input checksums, per-repository comparisons, exclusions and targets missing from the frozen roster. Repeated labels for a file count once per repository.
+
+Four controlled tests passed, covering tied ranks, duplicate target paths, out-of-window merges, mismatched paths, older review heads, and incomplete rosters. Invoked the CLI on the real frozen snapshot before the close date. It refused to read outcome labels or create a report. No study results have been scored. [Study protocol and command](docs/prospective-risk-study.md#produce-the-final-comparison)
+
+The Docker-enabled suite passed 46 tests with one opt-in skip. The four-test scorer check was rerun after adding the aggregate report case and passed. The existing Starlette warning remains. Ruff and Git whitespace checks passed.

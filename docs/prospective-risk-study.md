@@ -22,3 +22,13 @@ The window opens at `2026-12-12T04:48:52.483466Z` and closes at `2027-01-11T04:4
 | attrs | `d58e3a2c63cb392ffae9503ba49f547a3033a403` | 32 |
 
 The local artifact is `.codedna/risk-prospective-2026-12-12.json`. Its SHA-256 is `077e6a4c48fe1ddb938222ea0114999d07b0cfabbf3fec1567f943ecff173a69`. The window is open and outcomes are pending.
+
+## Produce the final comparison
+
+After the window closes, record each repository's observed default-branch head and UTC observation time. Review the PRs and write an independent JSON file under `.codedna/`. Use the repository slug as the top-level key. Each entry has a full Git SHA in `head`, a timezone-aware timestamp in `observed_at`, a `fixes` array of objects with `pr` and `paths`, and an optional `excluded` array with `pr` and `reason`. Include every frozen repository, using an empty list when no verified fixes are eligible.
+
+```powershell
+uv run python -m evaluation.risk_followup .codedna/risk-prospective-2026-12-12.json .codedna/risk-followup-labels.json .codedna/risk-followup-report.json --sha256 077e6a4c48fe1ddb938222ea0114999d07b0cfabbf3fec1567f943ecff173a69
+```
+
+The scorer validates the original snapshot checksum before reading outcome labels. It refuses to score an open window. It confirms reviewed first-parent history with Git, verifies each labeled PR's merge SHA and timestamp through GitHub, and checks the labeled paths against the merge diff. The report preserves both input checksums, deduplicates target paths, lists paths outside the frozen roster, and reports rank wins, ties, and losses. Selection of eligible fixes and complete path labeling are part of the independent review. The scorer verifies the supplied labels.
