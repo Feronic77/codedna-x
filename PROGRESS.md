@@ -532,3 +532,15 @@ Batched candidate PR metadata reads by page through the authenticated GitHub CLI
 All nine confirmation questions returned identical citations, choices, offsets, classifications and scoring before and after. In a serial repeat using a clean checkout of `a6366d0` as baseline, the typing-extensions file query took 95.84 s before and 18.06 s after across two pages. The Jinja file query took 72.29 s before and 23.67 s after. An earlier comparison with concurrent local checks had different timings, including a slower Jinja response. These are live-network samples. [Timing and methodology](docs/heldout-evaluation.md#batched-pr-lookups)
 
 The Docker-enabled suite passed 36 tests with one opt-in skip. The additional exact-merge regression also passed in isolation. Ruff, JavaScript syntax and Git whitespace checks passed. Raw artifacts remain under `.codedna` with names beginning `v03-performance-` and `v03-serial-`.
+
+## v0.3.0 performance candidate CI · 2026-12-12
+
+Updated the candidate branch to `80943f7396d9a3b4c2c0d4b2f3b564df3c534a17` with the batched trace lookups and measured results in the release notes. The [hosted CI run](https://github.com/Feronic77/codedna-x/actions/runs/48958236701) passed on Windows and Ubuntu. Each standard suite reported 36 passes, two opt-in skips and the existing TestClient warning. Ubuntu separately passed the paired Docker test and the Compose dashboard check. The latest published release remains v0.2.0.
+
+## Edited Python file moves · 2026-12-12
+
+File-first and function-first history now follow an edited move when Git reports at least 80% similarity, the commit has exactly one Python deletion and one Python addition, and both regular-file blobs have unique locations. An edited move is reported as an inference. Its preceding issue, PR, merge, and source links still require their original verification. Test fixtures exercise a clear edited move, edited copies, a duplicate source, competing deletions, a delete-and-recreate sequence, and an unrelated rewrite.
+
+Run `uv run python -m evaluation.history_trace .codedna/v03-edited-move-verified.json --edited-move` to reproduce the live check. It adds an edited file move and a separate symbol rename over pinned Click and ItsDangerous commits in managed fixtures. The suite checks the historical links and the inference note through the Q&A API. The prospective risk study still closes January 11, 2027.
+
+The live benchmark passed 18 of 18 questions. All six edited-move cases included the inference note, and all 18 answers abstained on missing paired test outcomes. The Docker-enabled local suite passed 43 tests with one opt-in Ollama skip and the existing Starlette warning. Ruff, JavaScript syntax, and Git whitespace checks passed. The edited-move change is a separate local commit after the hosted release candidate.

@@ -25,27 +25,62 @@ ISSUE_HINT = re.compile(
     re.IGNORECASE,
 )
 COMMIT = re.compile(rb"[0-9a-f]{40}")
+RENAME = re.compile(rb"R(?:0?8[0-9]|0?9[0-9]|100)")
+COPY = re.compile(rb"C[0-9]{1,3}")
+
+
+def _tree_entries(repo, revision):
+    entries = {}
+    for entry in git(repo, "ls-tree", "-r", "-z", revision).stdout.split(b"\0"):
+        if entry:
+            metadata, _, path = entry.partition(b"\t")
+            mode, kind, oid = metadata.split()
+            entries[path] = (mode, kind, oid)
+    return entries
 
 
 def _unique_move(repo, commit, source, destination):
-    """Accept an exact move only when the blob identifies one path in each tree."""
+    """Reject copies and competing changes before following a Git rename."""
     parent = commit + "^1"
-    blob = git(repo, "rev-parse", f"{parent}:{source}", check=False)
-    if blob.returncode:
+    before, after = _tree_entries(repo, parent), _tree_entries(repo, commit)
+    old, new = source.encode("utf-8"), destination.encode("utf-8")
+    if old not in before or new not in after or old in after or new in before:
         return False
-    oid = blob.stdout.strip()
-    for revision, path in ((parent, source), (commit, destination)):
-        entries = git(repo, "ls-tree", "-r", "-z", revision).stdout.split(b"\0")
-        matches = [
-            name
-            for item in entries
-            if item
-            for metadata, _, name in (item.partition(b"\t"),)
-            if metadata.endswith(b" " + oid)
-        ]
-        if matches != [path.encode("utf-8")]:
-            return False
-    return True
+    old_mode, _, old_oid = before[old]
+    new_mode, _, new_oid = after[new]
+    if not {old_mode, new_mode} <= {b"100644", b"100755"}:
+        return False
+
+    def locations(entries, oid):
+        return {
+            path
+            for path, (_, kind, value) in entries.items()
+            if kind == b"blob" and value == oid
+        }
+
+    if locations(before, old_oid) != {old} or locations(after, new_oid) != {new}:
+        return False
+    if old_oid == new_oid:
+        return True
+    if locations(after, old_oid) or locations(before, new_oid):
+        return False
+
+    changes = git(
+        repo,
+        "diff",
+        "--no-renames",
+        "--diff-filter=AD",
+        "--name-status",
+        "-z",
+        parent,
+        commit,
+    ).stdout.split(b"\0")
+    python_paths = {
+        (status, path)
+        for status, path in zip(changes[::2], changes[1::2])
+        if path.endswith(b".py")
+    }
+    return python_paths == {(b"D", old), (b"A", new)}
 
 
 def _path_history(repo, selected, current_path):
@@ -56,7 +91,7 @@ def _path_history(repo, selected, current_path):
         "--first-parent",
         "--diff-merges=first-parent",
         "--follow",
-        "--find-renames=100%",
+        "--find-renames=80%",
         "--format=%H%x00%s",
         "--name-status",
         "-z",
@@ -66,20 +101,22 @@ def _path_history(repo, selected, current_path):
     ).stdout
     fields = iter(history.split(b"\0"))
     field = next(fields, b"")
+    inferred_move = False
     while COMMIT.fullmatch(field):
         commit = field.decode("ascii")
         subject = next(fields, b"").decode("utf-8", "replace")
         status = next(fields, b"").lstrip(b"\n")
         path = next(fields, b"").decode("utf-8", "replace")
         previous_path = current_path
-        if status == b"R100":
+        if RENAME.fullmatch(status):
             destination = next(fields, b"").decode("utf-8", "replace")
             if destination != current_path or not _unique_move(
                 repo, commit, path, destination
             ):
                 return
             previous_path = path
-        elif status == b"C100":
+            inferred_move |= status != b"R100"
+        elif COPY.fullmatch(status):
             destination = next(fields, b"").decode("utf-8", "replace")
             if destination != current_path:
                 return
@@ -87,7 +124,7 @@ def _path_history(repo, selected, current_path):
             status = b"A"
         elif path != current_path or status not in {b"A", b"M"}:
             return
-        yield commit, subject, current_path, previous_path
+        yield commit, subject, current_path, previous_path, inferred_move
         if status == b"A":
             return
         current_path = previous_path
@@ -160,7 +197,7 @@ def _previous_symbol(before, after, symbol):
 
 
 def _function_history(repo, selected, path, symbol):
-    for sha, subject, current_path, previous_path in _path_history(
+    for sha, subject, current_path, previous_path, inferred_move in _path_history(
         repo, selected, path
     ):
         current = _read_python(repo, sha, current_path)
@@ -175,7 +212,7 @@ def _function_history(repo, selected, path, symbol):
                 symbol = old_symbol
                 continue
         if before is None or before[1] != after[1]:
-            yield sha, subject, current_path, symbol, before, after
+            yield sha, subject, current_path, symbol, before, after, inferred_move
         if before is None:
             return
 
@@ -234,16 +271,26 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
         _function_history(repo, selected, selected_path, symbol)
         if symbol
         else (
-            (sha, subject, path, None, None, None)
-            for sha, subject, path, _ in _path_history(repo, selected, selected_path)
+            (sha, subject, path, None, None, None, inferred_move)
+            for sha, subject, path, _, inferred_move in _path_history(
+                repo, selected, selected_path
+            )
         )
     )
-    for sha, subject, path, historical_symbol, before, after in history:
+    for sha, subject, path, historical_symbol, before, after, inferred_move in history:
         hint = PR_HINT.search(subject)
         if not hint:
             continue
         matches.append(
-            (sha, int(hint[1] or hint[2]), path, historical_symbol, before, after)
+            (
+                sha,
+                int(hint[1] or hint[2]),
+                path,
+                historical_symbol,
+                before,
+                after,
+                inferred_move,
+            )
         )
     # Prefer candidates with stored experiments, but require independent GitHub verification.
     matches.sort(key=lambda entry: not store.reports_for_intervention(key, entry[0]))
@@ -254,7 +301,9 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
     records = public_pull_records(slug, [entry[1] for entry in matches[offset:stop]])
     verified_prs = 0
     for index in range(offset, stop):
-        sha, pr_number, path, historical_symbol, before, after = matches[index]
+        sha, pr_number, path, historical_symbol, before, after, inferred_move = matches[
+            index
+        ]
         count = len(results)
         for number in _pull_issues(slug, pr_number, sha, records):
             if number in seen:
@@ -292,6 +341,7 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
                         **finding,
                         "trace_path": path,
                         "trace_selected_path": selected_path,
+                        "trace_inferred_file_move": inferred_move,
                     },
                     code,
                 )

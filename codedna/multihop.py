@@ -205,10 +205,16 @@ def _render_trace(repo, selected, store, key, finding, number, paths, code):
         files = matched
     else:
         code_complete = bool(files)
+    move_note = (
+        " File continuity across an edited move is inferred from Git similarity."
+        if finding.get("trace_inferred_file_move")
+        else ""
+    )
     chains = [
         {
             "classification": SUPPORTED,
-            "text": f"The closing merge changed {code['text'] if code else item['path']}.",
+            "text": f"The closing merge changed {code['text'] if code else item['path']}."
+            + move_note,
             "nodes": [*prefix, code or _code_node(repo, decision, item)],
         }
         for item in files[:5]

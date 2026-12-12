@@ -1,6 +1,8 @@
 import ast
 from urllib.error import URLError
 
+import pytest
+
 from codedna import code_trace
 from codedna.store import Store, git, out
 
@@ -124,8 +126,14 @@ def test_function_trace_ignores_other_changes_in_same_file(tmp_path, monkeypatch
         "_path_history",
         lambda *args: iter(
             [
-                (head, "Change neighboring function (#9)", "module.py", "module.py"),
-                (change, "Change conversion (#8)", "module.py", "module.py"),
+                (
+                    head,
+                    "Change neighboring function (#9)",
+                    "module.py",
+                    "module.py",
+                    False,
+                ),
+                (change, "Change conversion (#8)", "module.py", "module.py", False),
             ]
         ),
     )
@@ -180,8 +188,8 @@ def test_path_history_crosses_exact_move_but_stops_at_copy(tmp_path):
     move = out(tmp_path, "rev-parse", "HEAD")
 
     assert list(code_trace._path_history(tmp_path, move, "moved.py")) == [
-        (move, "Move module", "moved.py", "module.py"),
-        (origin, "Add module", "module.py", "module.py"),
+        (move, "Move module", "moved.py", "module.py", False),
+        (origin, "Add module", "module.py", "module.py", False),
     ]
 
     (tmp_path / "copy.py").write_bytes((tmp_path / "moved.py").read_bytes())
@@ -189,9 +197,55 @@ def test_path_history_crosses_exact_move_but_stops_at_copy(tmp_path):
     git(tmp_path, "commit", "-m", "Copy module")
     copy = out(tmp_path, "rev-parse", "HEAD")
     assert list(code_trace._path_history(tmp_path, copy, "copy.py")) == [
-        (copy, "Copy module", "copy.py", "copy.py"),
+        (copy, "Copy module", "copy.py", "copy.py", False),
     ]
 
     git(tmp_path, "mv", "moved.py", "ambiguous.py")
     git(tmp_path, "commit", "-m", "Move a duplicated module")
     assert list(code_trace._path_history(tmp_path, "HEAD", "ambiguous.py")) == []
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["move", "copy", "duplicate", "competing-delete", "replacement", "rewrite"],
+)
+def test_edited_file_history_requires_a_clear_move(tmp_path, scenario):
+    git(tmp_path, "init", "--template=")
+    original = tmp_path / "module.py"
+    moved = tmp_path / "moved.py"
+    source = "def convert():\n    return 1\n\n" + "".join(
+        f"VALUE_{index} = {index}\n" for index in range(50)
+    )
+    original.write_text(source, encoding="utf-8")
+    if scenario == "competing-delete":
+        (tmp_path / "other.py").write_text("UNRELATED = 5\n", encoding="utf-8")
+    if scenario == "duplicate":
+        (tmp_path / "duplicate.py").write_text(source, encoding="utf-8")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Initial source")
+    origin = out(tmp_path, "rev-parse", "HEAD")
+    if scenario in {"move", "competing-delete", "duplicate", "rewrite"}:
+        git(tmp_path, "mv", "module.py", "moved.py")
+    if scenario == "competing-delete":
+        git(tmp_path, "rm", "other.py")
+    if scenario == "replacement":
+        git(tmp_path, "rm", "module.py")
+        git(tmp_path, "commit", "-m", "Remove module before new implementation")
+        moved = original
+    edited = (
+        "def unrelated():\n    return 'different'\n"
+        if scenario == "rewrite"
+        else source.replace("return 1", "return 2")
+    )
+    moved.write_text(edited, encoding="utf-8")
+    git(tmp_path, "add", moved.name)
+    git(tmp_path, "commit", "-m", "Add edited source")
+    head = out(tmp_path, "rev-parse", "HEAD")
+    history = list(code_trace._path_history(tmp_path, head, moved.name))
+    if scenario == "move":
+        assert history == [
+            (head, "Add edited source", "moved.py", "module.py", True),
+            (origin, "Initial source", "module.py", "module.py", True),
+        ]
+    else:
+        assert all(commit != origin for commit, *_ in history)

@@ -76,8 +76,8 @@ def cases(label, repo):
     )
 
 
-def rename_fixture(store, repo, label, slug):
-    """Build one exact file move on top of the real pinned tree without a checkout."""
+def rename_fixture(store, repo, label, slug, *, edited_move=False):
+    """Build a controlled file move on a pinned upstream tree without a checkout."""
     local = store.root / f"{label['name']}-rename-fixture"
     shutil.copytree(repo, local / ".git")
     old, revision = label["path"], label["revision"]
@@ -86,6 +86,14 @@ def rename_fixture(store, repo, label, slug):
     git(local, "read-tree", revision)
     entry = out(local, "ls-tree", revision, "--", old)
     mode, _, blob = entry.split("\t")[0].split()
+    body = git(local, "cat-file", "blob", blob).stdout
+    if edited_move:
+        body += b"\n# Controlled file move with an accompanying edit.\n"
+        blob = (
+            git(local, "hash-object", "-w", "--stdin", input_bytes=body)
+            .stdout.decode()
+            .strip()
+        )
     git(local, "update-index", "--force-remove", "--", old)
     git(local, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{new}")
     stamp = int(out(local, "show", "-s", "--format=%ct", revision)) + 1
@@ -113,7 +121,6 @@ def rename_fixture(store, repo, label, slug):
     commit = commit_index(revision, stamp, "Move the benchmark Python file")
     scope, name = label["symbol"].rsplit(".", 1)
     renamed = name + "_renamed"
-    body = git(local, "cat-file", "blob", blob).stdout
     edited, count = re.subn(
         rb"(?m)^(\s*def )" + name.encode() + rb"(?=\()",
         rb"\g<1>" + renamed.encode(),
@@ -277,7 +284,7 @@ def audit_file_chain(repo, label, slug, nodes):
     )
 
 
-def evaluate():
+def evaluate(*, edited_move=False):
     from pytest import MonkeyPatch
 
     with (
@@ -297,7 +304,7 @@ def evaluate():
                     repo, "merge-base", "--is-ancestor", label["revision"], head
                 ).returncode
                 fixture, fixture_repo, rename_cases = rename_fixture(
-                    store, repo, label, slug
+                    store, repo, label, slug, edited_move=edited_move
                 )
                 rows = []
                 for imported, source, questions in (
@@ -311,7 +318,18 @@ def evaluate():
                             json={"commit": revision, "query": question},
                         )
                         response.raise_for_status()
-                        row = score(source, label, slug, case, response.json())
+                        answer = response.json()
+                        row = score(source, label, slug, case, answer)
+                        if edited_move and imported is fixture:
+                            notes = [
+                                chain["text"]
+                                for chain in answer.get("chains", [])
+                                if chain["nodes"][-1]["kind"] == "code"
+                            ]
+                            row["edited_move_noted"] = any(
+                                "inferred from Git similarity" in note for note in notes
+                            )
+                            row["passed"] &= row["edited_move_noted"]
                         rows.append(row)
                         print(
                             name,
@@ -329,8 +347,12 @@ def evaluate():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--edited-move", action="store_true")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(evaluate(), indent=2) + "\n", encoding="utf-8")
+    args.output.write_text(
+        json.dumps(evaluate(edited_move=args.edited_move), indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":
