@@ -12,12 +12,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .analysis import revision, snapshot, timeline
+from .analysis import redact, revision, snapshot, timeline
 from .code_trace import HISTORY_LIMIT
-from .conflict_diff import text_diff
+from .conflict_diff import FILE_LIMIT, TOTAL_LIMIT, text_diff
 from .debt import analyze_debt
 from .decisions import trace
 from .github_evidence import lookup
+from .merge_edits import transfer_context
 from .multihop import ask_chain
 from .pytest_runner import run_upstream
 from .replay import experiment
@@ -91,16 +92,17 @@ class Intervention(BaseModel):
     issue: int | None = Field(default=None, ge=1, le=999999999)
 
 
+BlockChoices = list[Literal["replay", "base", "incoming", "empty", "custom"]]
+
+
 class ConflictResolution(BaseModel):
     files: dict[str, str]
-    choices: (
-        dict[
-            str,
-            list[Literal["replay", "base", "incoming", "empty", "custom"]]
-            | Literal["full_file"],
-        ]
-        | None
-    ) = None
+    choices: dict[str, BlockChoices | Literal["full_file"]] | None = None
+
+
+class TransferResolution(BaseModel):
+    files: dict[str, str | None]
+    choices: dict[str, BlockChoices | Literal["full_file", "delete"]] | None = None
 
 
 @app.get("/api/repositories")
@@ -215,7 +217,13 @@ def run(key: str, body: Intervention):
 
 
 def run_experiment(
-    key: str, body: Intervention, retry_of=None, conflict_resolutions=(), approvals=()
+    key: str,
+    body: Intervention,
+    retry_of=None,
+    conflict_resolutions=(),
+    approvals=(),
+    merge_resolutions=None,
+    proposal_only=False,
 ):
     store = registry()
     repo, head = store.resolve(key)
@@ -276,14 +284,16 @@ def run_experiment(
         commit: {path: text.encode() for path, text in paths.items()}
         for commit, paths in resolution_text.items()
     }
-    if (
-        sum(
-            len(content)
-            for paths in replacements.values()
-            for content in paths.values()
-        )
-        > 1024**2
-    ):
+    replacement_size = sum(
+        len(content) for paths in replacements.values() for content in paths.values()
+    )
+    transfer_size = sum(
+        len(content.encode())
+        for entry in (merge_resolutions or {}).values()
+        for content in entry["files"].values()
+        if content is not None
+    )
+    if replacement_size + transfer_size > TOTAL_LIMIT:
         raise ValueError("Resolution content exceeds 1 MiB")
     citation = None
     if body.issue:
@@ -307,16 +317,25 @@ def run_experiment(
         repo,
         baseline,
         selected,
-        runner,
+        None if proposal_only else runner,
         omit_merge=body.omit_merge,
         preserve_merges=body.preserve_merges,
         resolutions=replacements,
         apply_after=body.apply_after,
         revert_decision=body.revert_decision is not None,
-        include_diff=bool(conflict_resolutions or body.reuse_resolutions_from or approvals),
+        include_diff=bool(
+            conflict_resolutions or body.reuse_resolutions_from or approvals
+        ),
         approvals={item["review"]["commit"]: item for item in approvals},
+        merge_resolutions=merge_resolutions,
         reuse_contexts=reuse_contexts,
     )
+    review = result.get("merge_review", {})
+    if proposal_only:
+        if review.get("resolution", {}).get("conflict_report") != retry_of:
+            raise ValueError("The transfer conflict changed. Start a fresh replay.")
+        if not review["can_apply"]:
+            raise ValueError(review["reason"])
     if citation:
         result["citation"] = citation
         result["citation_revision"] = evidence_revision
@@ -337,8 +356,14 @@ def run_experiment(
     if choices:
         result["conflict_resolutions"] = choices
     saved_result = result
-    if result["status"] == "Conflict" or result.get("merge_review", {}).get("can_apply"):
+    if (
+        result["status"] == "Conflict"
+        or review.get("can_apply")
+        or review.get("can_resolve")
+    ):
         settings = body.model_dump() | {"baseline": baseline, "suite_commit": suite}
+        if merge_resolutions:
+            settings["merge_resolutions"] = merge_resolutions
         saved_result = {**result, "_retry": settings}
     elif result["status"] == "Reconstructed" and applied:
         settings = body.model_dump(exclude={"resolutions", "reuse_resolutions_from"})
@@ -362,18 +387,23 @@ def conflict_request(store, key, report_id, files):
     report = store.report(key, report_id, include_retry=True)
     if "_retry" not in report or report["status"] != "Conflict":
         raise ValueError("This report has no guided conflict retry")
+    validate_replacements(report, files)
+    return report
+
+
+def validate_replacements(conflict, files):
     if (
         not files
-        or set(files) != set(report["paths"])
-        or not all("draft" in item for item in report["conflict_files"])
+        or set(files) != set(conflict["paths"])
+        or not all("draft" in item for item in conflict["conflict_files"])
     ):
         raise ValueError("Provide a replacement for each editable conflict file")
     if any(
         re.search(r"(?m)^(?:<{7,}|\|{7,}|>{7,})(?:[ \t]|\r?$)", text)
         for text in files.values()
+        if text is not None
     ):
         raise ValueError("Remove Git conflict markers before retrying")
-    return report
 
 
 @app.post("/api/repositories/{key}/experiments/{report_id}/preview")
@@ -388,15 +418,21 @@ def preview_conflict(key: str, report_id: str, body: ConflictResolution):
     )
 
 
-@app.post("/api/repositories/{key}/experiments/{report_id}/resolve")
-def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
-    report = conflict_request(registry(), key, report_id, body.files)
+def resolution_choices(conflict, body):
     if body.choices is not None and set(body.choices) != set(body.files):
         raise ValueError("Provide choices for exactly the resolved files")
     files = []
-    for item in report["conflict_files"]:
+    for item in conflict["conflict_files"]:
         path = item["path"]
         choices = body.choices[path] if body.choices is not None else "unrecorded"
+        if body.files[path] is None:
+            if not item.get("allow_delete") or choices not in ("delete", "unrecorded"):
+                raise ValueError(
+                    "Deletion is only available for a modify/delete conflict"
+                )
+            choices = "delete"
+        elif choices == "delete":
+            raise ValueError("Deletion requires a null replacement")
         if isinstance(choices, list):
             starts = re.findall(r"(?m)^<{7,}(?:[ \t]|\r?$)", item["draft"])
             if not choices or len(choices) != len(starts):
@@ -413,12 +449,18 @@ def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
             )
         else:
             files.append({"path": path, "mode": choices})
+    return files
+
+
+@app.post("/api/repositories/{key}/experiments/{report_id}/resolve")
+def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
+    report = conflict_request(registry(), key, report_id, body.files)
     settings = report["_retry"]
     settings["resolutions"][report["failed"]] = body.files
     resolution = {
         "conflict_report": report_id,
         "commit": report["failed"],
-        "files": files,
+        "files": resolution_choices(report, body),
     }
     return run_experiment(
         key,
@@ -426,6 +468,40 @@ def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
         retry_of=report_id,
         conflict_resolutions=[*report.get("conflict_resolutions", []), resolution],
         approvals=report.get("approved_merges", []),
+        merge_resolutions=settings.pop("merge_resolutions", None),
+    )
+
+
+@app.post("/api/repositories/{key}/experiments/{report_id}/resolve-merge-edits")
+def resolve_merge_edits(key: str, report_id: str, body: TransferResolution):
+    report = registry().report(key, report_id, include_retry=True)
+    review = report.get("merge_review", {})
+    if not review.get("can_resolve") or "_retry" not in report:
+        raise ValueError("This report has no editable transfer conflict")
+    validate_replacements(review, body.files)
+    for text in body.files.values():
+        if text is not None and (
+            "\0" in text or len(text.encode()) > FILE_LIMIT or redact(text) != text
+        ):
+            raise ValueError("Provide unmasked text up to 128 KiB per file")
+    settings = report["_retry"]
+    resolutions = settings.pop("merge_resolutions", {})
+    resolutions[review["commit"]] = {
+        "context": transfer_context(review),
+        "files": body.files,
+        "audit": {
+            "conflict_report": report_id,
+            "files": resolution_choices(review, body),
+        },
+    }
+    return run_experiment(
+        key,
+        Intervention.model_validate(settings),
+        retry_of=report_id,
+        conflict_resolutions=report.get("conflict_resolutions", []),
+        approvals=report.get("approved_merges", []),
+        merge_resolutions=resolutions,
+        proposal_only=True,
     )
 
 
@@ -442,6 +518,7 @@ def apply_merge_edits(key: str, report_id: str):
         retry_of=report_id,
         conflict_resolutions=report.get("conflict_resolutions", []),
         approvals=[*report.get("approved_merges", []), approval],
+        merge_resolutions=report["_retry"].pop("merge_resolutions", None),
     )
 
 

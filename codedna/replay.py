@@ -3,39 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .analysis import redact, revision, snapshot
-from .conflict_diff import text_diff
+from .conflict_diff import conflict_files, resolve_tree, text_diff
 from .merge_edits import review_edits
 from .store import git, out
-
-CONFLICT_PREVIEW_LIMIT = 128 * 1024
-
-
-def conflict_files(lab, tree, paths):
-    remaining = CONFLICT_PREVIEW_LIMIT
-    files = []
-    for path in paths:
-        item = {"path": path}
-        files.append(item)
-        entry = out(lab, "--literal-pathspecs", "ls-tree", tree, "--", path).split()
-        if not entry or entry[0] not in ("100644", "100755"):
-            continue
-        blob = entry[2]
-        size = int(out(lab, "cat-file", "-s", blob))
-        if size > remaining:
-            continue
-        raw = git(lab, "cat-file", "blob", blob).stdout
-        try:
-            draft = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        logical = draft.replace("\r\n", "\n")
-        mixed_endings = "\r" in logical or (
-            "\r\n" in draft and draft.count("\n") != draft.count("\r\n")
-        )
-        if "\0" not in draft and not mixed_endings and redact(draft) == draft:
-            item["draft"] = draft
-            remaining -= size
-    return files
 
 
 @contextmanager
@@ -111,6 +81,7 @@ def experiment(
     include_diff=False,
     reuse_contexts=None,
     approvals=None,
+    merge_resolutions=None,
 ):
     if preserve_merges and (omit_merge or revert_decision or apply_after is not None):
         raise ValueError(
@@ -277,31 +248,18 @@ def experiment(
                         conflict_files=conflict_files(lab, tree, paths),
                         reuse_mismatch=mismatch,
                     )
-                git(lab, "read-tree", tree)
-                for path in paths:
-                    listing = out(
-                        lab, "--literal-pathspecs", "ls-tree", tree, "--", path
-                    ).split()
-                    if not listing or listing[0] not in ("100644", "100755"):
-                        raise ValueError("Conflict resolution requires a regular file")
-                    blob = (
-                        git(
-                            lab,
-                            "hash-object",
-                            "-w",
-                            "--stdin",
-                            input_bytes=replacements[path],
-                        )
-                        .stdout.decode("ascii")
-                        .strip()
-                    )
-                    git(lab, "update-index", "--cacheinfo", listing[0], blob, path)
-                    resolved.append({"path": path, "blob": blob})
-                tree = out(lab, "write-tree")
+                tree, resolved = resolve_tree(lab, tree, replacements)
             elif result.returncode:
                 return dict(report, status="Replay failed", failed=original)
             if side and automatic != recorded:
-                review = review_edits(lab, original, automatic, recorded, tree)
+                review = review_edits(
+                    lab,
+                    original,
+                    automatic,
+                    recorded,
+                    tree,
+                    resolution=(merge_resolutions or {}).get(original),
+                )
                 approval = (approvals or {}).get(original)
                 if (
                     not review["can_apply"]

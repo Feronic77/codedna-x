@@ -474,7 +474,9 @@ function conflictBlocks(draft){
     }
     return block ? [] : blocks;
 }
-function conflictEditor(file, form){
+const replaySides={replay:'Replay',base:'Common base',incoming:'Incoming'};
+const transferSides={replay:'Rebuilt merge',base:'Automatic base',incoming:'Recorded merge'};
+function conflictEditor(file, form, sideLabels){
     const group=document.createElement('fieldset');
     group.className='conflict-file';
     const legend=document.createElement('legend');
@@ -488,6 +490,25 @@ function conflictEditor(file, form){
     full.wrap='off';
     full.spellcheck=false;
     full.setAttribute('aria-label','Full file '+file.path);
+    if(file.allow_delete){
+        const context=document.createElement('p');
+        context.textContent=file.deleted_side==='rebuilt'
+            ?'The rebuilt merge deleted this file. The editor shows the recorded version.'
+            :'The recorded merge deleted this file. The editor shows the rebuilt version.';
+        const label=document.createElement('label');
+        label.textContent='Resolution for '+file.path;
+        const action=document.createElement('select');
+        action.setAttribute('aria-label',label.textContent);
+        action.required=true;
+        action.append(new Option('Choose a resolution',''),new Option('Keep or edit file','full_file'),
+            new Option('Delete file','delete'));
+        label.append(action);
+        full.value=draft;
+        full.readOnly=true;
+        action.onchange=()=>{full.readOnly=action.value!=='full_file'};
+        group.append(context,label,full);
+        return ()=>({text:action.value==='delete'?null:full.value,choices:action.value});
+    }
     if(!blocks.length){
         full.value=draft;
         const help=document.createElement('p');
@@ -512,7 +533,8 @@ function conflictEditor(file, form){
         status.textContent='Choose a side or enter your own resolution.';
         let choice;
         const mark=(value,message)=>{choice=value;status.textContent=message};
-        for(const [key,name,content] of [['replay','Replay',block.replay],['base','Common base',block.base],['incoming','Incoming',block.incoming]]){
+        for(const [key,name] of Object.entries(sideLabels)){
+            const content=block[key];
             const side=document.createElement('div');
             const title=document.createElement('h5');
             title.textContent=name;
@@ -607,31 +629,23 @@ function renderConflict(report, panel){
     }
     const help=document.createElement('p');
     help.textContent='Compare the replay, common base, and incoming change. Resolve each block and preview the diff against the original baseline before retrying.';
+    panel.append(help,conflictForm(report.id,report.conflict_files,false));
+}
+function conflictForm(reportId,files,transfer){
     const form=document.createElement('form');
     form.className='conflict-editor';
-    const editors=report.conflict_files.map(file=>[file,conflictEditor(file,form)]);
-    const preview=document.createElement('button');
-    preview.type='button';
-    preview.textContent='Preview resolved diff';
-    const previewPanel=document.createElement('div');
-    previewPanel.className='conflict-preview';
-    previewPanel.setAttribute('aria-live','polite');
-    form.oninput=()=>previewPanel.replaceChildren();
-    form.onclick=event=>{
-        if(event.target.closest('.conflict-file button'))previewPanel.replaceChildren();
-    };
-    const retry=document.createElement('button');
-    retry.textContent='Apply resolutions and retry';
+    const labels=transfer?transferSides:replaySides;
+    const editors=files.map(file=>[file,conflictEditor(file,form,labels)]);
     const error=document.createElement('div');
     error.setAttribute('role','alert');
-    form.append(preview,previewPanel,retry,error);
     const request=(action,onSuccess)=>{
         error.textContent='';
         let resolutions;
         try{
             resolutions=editors.map(([file,read])=>{
                 const {text,choices}=read();
-                return [file.path,file.draft.includes('\r\n')?text.replaceAll('\n','\r\n'):text,choices];
+                const crlf=text!==null && file.draft.includes('\r\n');
+                return [file.path,crlf?text.replaceAll('\n','\r\n'):text,choices];
             });
         }catch(failure){
             error.textContent=failure.message;
@@ -640,8 +654,8 @@ function renderConflict(report, panel){
         busy(async()=>{
             try{
                 const body={files:Object.fromEntries(resolutions.map(([path,text])=>[path,text]))};
-                if(action==='resolve')body.choices=Object.fromEntries(resolutions.map(([path,,choices])=>[path,choices]));
-                const result=await api(route()+'/experiments/'+report.id+'/'+action,body);
+                if(action!=='preview')body.choices=Object.fromEntries(resolutions.map(([path,,choices])=>[path,choices]));
+                const result=await api(route()+'/experiments/'+reportId+'/'+action,body);
                 await onSuccess(result);
             }catch(failure){
                 error.textContent=failure.message;
@@ -649,15 +663,32 @@ function renderConflict(report, panel){
             }
         });
     };
-    preview.onclick=()=>request('preview',result=>renderConflictDiff(result,previewPanel,'Resolved diff preview'));
+    if(!transfer){
+        const preview=document.createElement('button');
+        preview.type='button';
+        preview.textContent='Preview resolved diff';
+        const previewPanel=document.createElement('div');
+        previewPanel.className='conflict-preview';
+        previewPanel.setAttribute('aria-live','polite');
+        form.oninput=()=>previewPanel.replaceChildren();
+        form.onclick=event=>{
+            if(event.target.closest('.conflict-file button'))previewPanel.replaceChildren();
+        };
+        preview.onclick=()=>request('preview',result=>renderConflictDiff(result,previewPanel,'Resolved diff preview'));
+        form.append(preview,previewPanel);
+    }
+    const submit=document.createElement('button');
+    submit.textContent=transfer?'Review resolved merge edits':'Apply resolutions and retry';
+    form.append(submit,error);
     form.onsubmit=event=>{
         event.preventDefault();
-        request('resolve',async result=>{
-            await loadReports(result.report_id);
-            renderReport(await api(route()+'/experiments/'+result.report_id));
-        });
+        request(transfer?'resolve-merge-edits':'resolve',result=>openExperiment(result.report_id));
     };
-    panel.append(help,form);
+    return form;
+}
+async function openExperiment(id){
+    await loadReports(id);
+    renderReport(await api(route()+'/experiments/'+id));
 }
 function mergeHistory(report){
     const details=document.createElement('details');
@@ -732,6 +763,21 @@ function mergeHistory(report){
     return details;
 }
 
+function resolutionList(steps,sideLabels){
+    const labels={...sideLabels,empty:'Removed block content',custom:'Custom resolution',
+        full_file:'Full-file edit',delete:'Deleted file',unrecorded:'Choice unavailable'};
+    const list=document.createElement('ul');
+    for(const step of steps){
+        for(const file of step.files){
+            const item=document.createElement('li');
+            const choices=file.blocks?.map(block=>'Block '+block.block+' · '+labels[block.choice]).join(', ');
+            const revision=step.commit?' @ '+step.commit.slice(0,12):'';
+            item.textContent=file.path+revision+' · '+(choices||labels[file.mode]);
+            list.append(item);
+        }
+    }
+    return list;
+}
 function mergeReview(review,source,approved){
     const section=document.createElement('details');
     section.className='conflict-preview';
@@ -742,6 +788,22 @@ function mergeReview(review,source,approved){
     const historical=document.createElement('div');
     renderConflictDiff(review.historical_diff,historical,'Recorded merge','automatic merge');
     section.append(historical);
+    if(review.can_resolve && !approved){
+        const heading=document.createElement('h4');
+        heading.textContent='Resolve historical merge edits';
+        const help=document.createElement('p');
+        help.textContent='The recorded edits conflict with the rebuilt merge. Resolve each file, then review the proposed changes before retrying the replay.';
+        section.append(heading,help,conflictForm(source,review.conflict_files,true));
+        return section;
+    }
+    if(review.resolution){
+        const heading=document.createElement('h4');
+        heading.textContent='Historical merge resolutions';
+        const reopen=document.createElement('button');
+        reopen.textContent='Reopen original conflict';
+        reopen.onclick=()=>busy(()=>openExperiment(review.resolution.conflict_report));
+        section.append(heading,resolutionList([review.resolution],transferSides),reopen);
+    }
     if(review.proposed_diff){
         const proposed=document.createElement('div');
         renderConflictDiff(review.proposed_diff,proposed,'Proposed changes','rebuilt merge');
@@ -757,8 +819,7 @@ function mergeReview(review,source,approved){
         apply.textContent='Apply merge edits and retry';
         apply.onclick=()=>busy(async()=>{
             const result=await api(route()+'/experiments/'+source+'/apply-merge-edits',{});
-            await loadReports(result.report_id);
-            renderReport(await api(route()+'/experiments/'+result.report_id));
+            await openExperiment(result.report_id);
         });
         section.append(apply);
     }else{
@@ -888,18 +949,7 @@ function renderReport(report){
     if(report.conflict_resolutions?.length){
         const heading=document.createElement('h4');
         heading.textContent='Recorded conflict resolutions';
-        const list=document.createElement('ul');
-        const labels={replay:'Replay',base:'Common base',incoming:'Incoming',empty:'Removed block content',
-            custom:'Custom resolution',full_file:'Full-file edit',unrecorded:'Choice unavailable'};
-        for(const step of report.conflict_resolutions){
-            for(const file of step.files){
-                const item=document.createElement('li');
-                const choices=file.blocks?.map(block=>'Block '+block.block+' · '+labels[block.choice]).join(', ');
-                item.textContent=file.path+' @ '+step.commit.slice(0,12)+' · '+(choices||labels[file.mode]);
-                list.append(item);
-            }
-        }
-        panel.append(heading,list);
+        panel.append(heading,resolutionList(report.conflict_resolutions,replaySides));
     }
     for(const approval of report.approved_merges||[]){
         panel.append(mergeReview(approval.review,approval.report_id,true));

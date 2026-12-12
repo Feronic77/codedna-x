@@ -37,3 +37,12 @@ The six failures exercise the final progress-bar position in iteration and manua
 The evidence screenshot includes a Click source excerpt. Copyright 2014 Pallets. [Click's license at the pinned revision](https://github.com/pallets/click/blob/f36d58bbd7f188178de2d4fe1d0292c510375ca7/LICENSE.txt)
 
 ![Dashboard comparison for the later revision](click-paired-tests.png)
+
+## Controlled merge edit conflict
+
+This example introduces a conflict into a local copy of Click. It changes the wording of one ZSH entry in `CHANGES.rst` on the first parent of [Click merge 466d0ad](https://github.com/pallets/click/commit/466d0add86f48502db9c02c32e30287d39ab866b). A synthetic merge keeps the exact upstream tree, which removed the entry. Omitting the wording change makes the historical deletion conflict with the rebuilt text.
+
+1. Import Click, then find its local ID in `GET /api/repositories`. From the project directory, run `uv run python -m evaluation.click_merge_transfer CLICK_ID` with that ID and the same state directory as the dashboard. The command adds a separate managed fixture. The synthetic commit IDs vary by run.
+2. Refresh the dashboard and choose **click-transfer-fixture**. Choose **Omit commit** and **Rebuild both branches of downstream merges**. Paste the printed `omit` and `baseline` values into the two SHA fields. Use **Replay only** to inspect the trees or select **pytest** with the Click sandbox configured.
+3. Run the experiment. Under **Resolve historical merge edits**, compare the original wording, the reworded base, and the empty recorded block. Choose **Use recorded merge**, then **Review resolved merge edits**. Confirm that the proposal removes the ZSH entry. The conflict and proposal reports should both show tests as **Not run**.
+4. Choose **Apply merge edits and retry**. The final tree should equal `fe25ca1c47bebb8c54934cf677d990ca29b7e847`. Inspect the saved choice and both diffs under **Applied merge edits**. With the local Click image, each snapshot had 279 passes, 22 skips and zero failures or errors. This case checks restoration of the recorded tree after a controlled conflict.

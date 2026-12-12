@@ -4,11 +4,61 @@ from difflib import unified_diff
 from io import StringIO
 
 from .analysis import redact
-from .store import git
+from .store import git, out
 
 FILE_LIMIT = 128 * 1024
 TOTAL_LIMIT = 1024**2
 PATH_LIMIT = 50
+
+
+def conflict_files(lab, tree, paths):
+    remaining = FILE_LIMIT
+    files = []
+    for path in paths:
+        item = {"path": path}
+        files.append(item)
+        entry = out(lab, "--literal-pathspecs", "ls-tree", tree, "--", path).split()
+        if not entry or entry[0] not in ("100644", "100755"):
+            continue
+        blob = entry[2]
+        size = int(out(lab, "cat-file", "-s", blob))
+        if size > remaining:
+            continue
+        raw = git(lab, "cat-file", "blob", blob).stdout
+        try:
+            draft = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        logical = draft.replace("\r\n", "\n")
+        mixed_endings = "\r" in logical or (
+            "\r\n" in draft and draft.count("\n") != draft.count("\r\n")
+        )
+        if "\0" not in draft and not mixed_endings and redact(draft) == draft:
+            item["draft"] = draft
+            remaining -= size
+    return files
+
+
+def resolve_tree(lab, tree, replacements):
+    resolved = []
+    changes = bytearray()
+    git(lab, "read-tree", tree)
+    for path, content in replacements.items():
+        listing = out(lab, "--literal-pathspecs", "ls-tree", tree, "--", path).split()
+        if not listing or listing[0] not in ("100644", "100755"):
+            raise ValueError("Conflict resolution requires a regular file")
+        if content is None:
+            mode, blob = "0", None
+        else:
+            mode = listing[0]
+            result = git(lab, "hash-object", "-w", "--stdin", input_bytes=content)
+            blob = result.stdout.decode("ascii").strip()
+        # Mode zero removes a path from the temporary bare index.
+        changes.extend(f"{mode} {blob or '0' * 40}\t{path}\0".encode())
+        resolved.append({"path": path, "blob": blob})
+    git(lab, "update-index", "-z", "--index-info", input_bytes=bytes(changes))
+    tree = out(lab, "write-tree")
+    return tree, resolved
 
 
 def read_text(repo, revision, path, remaining):

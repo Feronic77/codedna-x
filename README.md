@@ -22,6 +22,8 @@ For a first-parent omission report, open **Merge history** to follow the origina
 
 To preserve branch structure, choose **Omit commit**, open **Merge and conflict options**, and select **Rebuild both branches of downstream merges**. After running the experiment, open **Merge history** to compare original and rebuilt parents. This mode handles up to 200 affected descendants. If a recorded merge differs from Git's clean automatic result, compare the original edits with the proposed changes under **Review merge edits**. Select **Apply merge edits and retry** to carry them forward in a fresh replay. [Replay rules](ARCHITECTURE.md#branch-preserving-omission)
 
+If the historical edits conflict with the rebuilt merge, choose a version or edit each block, then select **Review resolved merge edits**. You can reopen the original conflict to try a different choice. The saved proposal requires approval before tests can run. [Try the controlled Click example](docs/click-reproduction.md#controlled-merge-edit-conflict)
+
 [Dashboard](http://127.0.0.1:8765) · [Interactive API reference](http://127.0.0.1:8765/docs)
 
 To explore a different repository, enter its public GitHub HTTPS URL or absolute local working-tree path. Imports use committed data and bypass working-tree edits, Git hooks, and credentials.
