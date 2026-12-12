@@ -63,6 +63,7 @@
 <label>Baseline commit SHA <input id="experiment-baseline-sha" placeholder="Optional full SHA outside the timeline"></label>
 <label>Pytest suite revision SHA <input id="suite-commit" placeholder="Optional full SHA, defaults to baseline"></label>
 <label><input type="checkbox" id="omit-merge"> Use first-parent changes for merges</label>
+<label id="preserve-field"><input type="checkbox" id="preserve-merges"> Rebuild both branches of downstream merges (up to 200 affected commits)</label>
 <label>Closing GitHub issue number <input id="experiment-issue" type="number" min="1" placeholder="Optional"></label>
 <label>Conflict resolutions <textarea id="resolutions" rows="4" placeholder='{"replayed commit SHA": {"file path": "replacement text"}}'></textarea></label>
 </details>

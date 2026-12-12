@@ -7,8 +7,9 @@ DISPLAY_LIMIT = 80
 
 
 def replay_history(repo, head, report):
-    if report.get("replay_mode") != "first_parent":
-        raise ValueError("Merge history is available for first-parent omission reports")
+    preserve = report.get("replay_mode") == "preserve_merges"
+    if not preserve and report.get("replay_mode") != "first_parent":
+        raise ValueError("Merge history requires a merge-aware omission report")
     baseline = revision(repo, head, report["baseline"])
     base = revision(repo, baseline, report["omission_base"])
     result = git(
@@ -41,11 +42,13 @@ def replay_history(repo, head, report):
             "alternative": step["alternative"] if step else None,
             "introduced_by_replayed_merges": [],
         }
+        if preserve and step:
+            nodes[commit]["alternative_parents"] = step["alternative_parents"]
     ancestry_truncated = False
     for node in nodes.values():
-        first, *other = node["parents"]
-        if not other or node["replay_status"] != "replayed":
+        if preserve or len(node["parents"]) < 2 or node["replay_status"] != "replayed":
             continue
+        first, *other = node["parents"]
         introduced = out(
             repo, "rev-list", f"--max-count={DISPLAY_LIMIT + 1}", *other, "--not", first
         ).splitlines()

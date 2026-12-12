@@ -85,6 +85,7 @@ class Intervention(BaseModel):
     suite_commit: str | None = None
     runner: Literal["pytest", "unittest"] | None = None
     omit_merge: bool = False
+    preserve_merges: bool = False
     resolutions: dict[str, dict[str, str]] = Field(default_factory=dict)
     reuse_resolutions_from: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
     issue: int | None = Field(default=None, ge=1, le=999999999)
@@ -227,6 +228,7 @@ def run_experiment(
             selected
             or body.apply_after is not None
             or body.omit_merge
+            or body.preserve_merges
             or body.resolutions
             or body.reuse_resolutions_from
             or body.issue
@@ -307,6 +309,7 @@ def run_experiment(
         selected,
         runner,
         omit_merge=body.omit_merge,
+        preserve_merges=body.preserve_merges,
         resolutions=replacements,
         apply_after=body.apply_after,
         revert_decision=body.revert_decision is not None,

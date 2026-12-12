@@ -17,6 +17,7 @@ async function historyView(){
     el('report').replaceChildren();
     for(const id of ['resolutions','experiment-issue','experiment-omit-sha','experiment-baseline-sha','apply-after','suite-commit','previous-revision','function-path','function-symbol'])el(id).value='';
     el('omit-merge').checked=false;
+    el('preserve-merges').checked=false;
     el('risk-revision').value='';
     el('claim-revision').value='';
     await graph();
@@ -673,6 +674,9 @@ function mergeHistory(report){
             const description=document.createElement('p');
             description.textContent='Original Git parent links. A side-branch commit linked to a replayed merge contributes to that merge’s ancestry. The replay applied the merge’s first-parent change as one step.';
             const list=document.createElement('ul');
+            if(report.replay_mode==='preserve_merges'){
+                description.textContent='Follow original Git links below. Each rebuilt commit lists its new parents in Git order. Unaffected branches keep their original IDs.';
+            }
             list.className='merge-history';
             const visible=new Set(history.nodes.map(node=>node.commit));
             function commitLink(sha){
@@ -693,6 +697,12 @@ function mergeHistory(report){
                 heading.textContent=node.commit.slice(0,12)+' · '+labels[node.replay_status]+' · '+node.subject;
                 heading.title=node.commit;
                 item.append(heading);
+                if(node.alternative_parents){
+                    const rebuilt=document.createElement('div');
+                    rebuilt.textContent='Rebuilt '+node.alternative.slice(0,12)+' · Parents '+node.alternative_parents.map(id=>id.slice(0,12)).join(' + ');
+                    rebuilt.title=[node.alternative,...node.alternative_parents].join(' ');
+                    item.append(rebuilt);
+                }
                 node.parents.forEach((parent,index)=>{
                     const edge=document.createElement('div');
                     edge.append((index===0?'First parent: ':'Merge parent: '),commitLink(parent));
@@ -757,15 +767,25 @@ function renderReport(report){
             el('runner').value=settings.runner || (settings.tests?'unittest':'');
             el('experiment-issue').value=settings.issue || '';
             el('omit-merge').checked=settings.omit_merge;
+            el('preserve-merges').checked=Boolean(settings.preserve_merges);
             el('resolutions').value='';
             setReuseSource(report.id);
             el('run').focus();
         };
         panel.append(reuse);
     }
-    if(report.replay_mode==='first_parent'){
+    if(report.reason){
+        const reason=document.createElement('p');
+        reason.textContent=report.reason+' · '+report.failed.slice(0,12);
+        panel.append(reason);
+    }
+    if(report.replay_mode==='first_parent'||report.replay_mode==='preserve_merges'){
         const replay=document.createElement('p');
         replay.textContent='First-parent replay · '+report.replay.length+' downstream commits applied';
+        if(report.replay_mode==='preserve_merges'){
+            const joins=report.replay.filter(step=>step.alternative_parents.length===2).length;
+            replay.textContent='Branch replay · '+report.replay.length+' commits rebuilt · '+joins+' two-parent merges';
+        }
         panel.append(replay,mergeHistory(report));
     }
     if(report.decision?.subject){
@@ -887,6 +907,7 @@ el('run').onclick=()=>{
             if(el('intervention').value==='revert')query.revert_decision=selected;
             else query.omit=selected;
             query.omit_merge=el('omit-merge').checked;
+            query.preserve_merges=el('preserve-merges').checked;
             if(el('experiment-issue').value)query.issue=Number(el('experiment-issue').value);
             if(el('resolutions').value.trim())query.resolutions=JSON.parse(el('resolutions').value);
             if(el('reuse-resolutions').dataset.report)query.reuse_resolutions_from=el('reuse-resolutions').dataset.report;
@@ -901,7 +922,15 @@ el('run').onclick=()=>{
         renderReport(await api(route()+'/experiments/'+result.report_id));
     });
 };
+el('omit-merge').onchange=()=>{
+    if(el('omit-merge').checked)el('preserve-merges').checked=false;
+};
+el('preserve-merges').onchange=()=>{
+    if(el('preserve-merges').checked)el('omit-merge').checked=false;
+};
 el('intervention').onchange=()=>{
+    el('preserve-field').hidden=el('intervention').value!=='omit';
+    if(el('preserve-field').hidden)el('preserve-merges').checked=false;
     el('apply-after-field').hidden=el('intervention').value!=='earlier';
     el('retain-fields').hidden=el('intervention').value!=='retain';
     if(el('intervention').value==='retain')setReuseSource('');

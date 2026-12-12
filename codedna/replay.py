@@ -65,6 +65,43 @@ def complete_experiment(lab, head, current, report, runner):
     return report
 
 
+def branch_steps(repo, omit, head):
+    rows = out(
+        repo,
+        "rev-list",
+        "--ancestry-path",
+        "--topo-order",
+        "--reverse",
+        "--parents",
+        "--max-count=201",
+        f"{omit}..{head}",
+    ).splitlines()
+    if len(rows) > 200:
+        raise ValueError("Branch replay supports at most 200 affected descendants")
+    steps = []
+    for row in rows:
+        commit, *parents = row.split()
+        if len(parents) not in (1, 2):
+            raise ValueError("Branch replay requires one or two parents per descendant")
+        steps.append((commit, parents[0], "replayed", parents[1:]))
+    return steps
+
+
+def verified_merge_base(lab, original, parents, rebuilt):
+    # A fresh merge would silently discard manual edits in a historical merge.
+    historical = git(lab, "merge-tree", "--write-tree", *parents, check=False)
+    if historical.returncode or historical.stdout.strip().decode() != out(
+        lab, "rev-parse", original + "^{tree}"
+    ):
+        return None, "Git could not reproduce the original merge tree automatically"
+    if rebuilt[0] == rebuilt[1]:
+        return None, "The omission would collapse both parents into one"
+    bases = git(lab, "merge-base", "--all", *rebuilt, check=False)
+    if bases.returncode or len(bases.stdout.split()) != 1:
+        return None, "Rebuilt parents require one common merge base"
+    return bases.stdout.decode().strip(), None
+
+
 def experiment(
     repo,
     head,
@@ -72,12 +109,17 @@ def experiment(
     runner=None,
     *,
     omit_merge=False,
+    preserve_merges=False,
     resolutions=None,
     apply_after=None,
     revert_decision=False,
     include_diff=False,
     reuse_contexts=None,
 ):
+    if preserve_merges and (omit_merge or revert_decision or apply_after is not None):
+        raise ValueError(
+            "Preserving branches requires omission without first-parent mode"
+        )
     if revert_decision and apply_after is not None:
         raise ValueError(
             "Decision reversal cannot be combined with applying a fix earlier"
@@ -108,7 +150,7 @@ def experiment(
             subject=redact(out(repo, "show", "-s", "--format=%s", omit)),
         )
         base = head
-        steps = [(omit, parents[0], "reverted_at_baseline")]
+        steps = [(omit, parents[0], "reverted_at_baseline", [])]
     elif apply_after is not None:
         baseline_chain = out(repo, "rev-list", "--first-parent", head).splitlines()
         fix_chain = out(repo, "rev-list", "--first-parent", omit).splitlines()
@@ -121,15 +163,21 @@ def experiment(
         ):
             return dict(report, status="Unsupported history")
         ordered = baseline_chain[: baseline_chain.index(apply_after)][::-1]
-        steps = [(omit, parents[0], "applied_earlier")]
+        steps = [(omit, parents[0], "applied_earlier", [])]
         for original in ordered:
             if original == omit:
                 continue
             original_parents = out(repo, "show", "-s", "--format=%P", original).split()
             if not 1 <= len(original_parents) <= (2 if omit_merge else 1):
                 return dict(report, status="Unsupported history")
-            steps.append((original, original_parents[0], "replayed"))
+            steps.append((original, original_parents[0], "replayed", []))
         base = apply_after
+    elif preserve_merges:
+        if len(parents) not in (1, 2):
+            return dict(report, status="Unsupported history")
+        base = parents[0]
+        steps = branch_steps(repo, omit, head)
+        report.update(replay_mode="preserve_merges", omission_base=base)
     else:
         max_parents = 2 if omit_merge else 1
         if not 1 <= len(parents) <= max_parents:
@@ -146,16 +194,36 @@ def experiment(
         rows = [row.split() for row in later]
         if any(not 2 <= len(row) <= max_parents + 1 for row in rows):
             return dict(report, status="Unsupported history")
-        steps = [(row[0], row[1], "replayed") for row in rows]
+        steps = [(row[0], row[1], "replayed", []) for row in rows]
         base = parents[0]
         if omit_merge:
             report.update(replay_mode="first_parent", omission_base=base)
     with isolated_repo(repo) as lab:
         current = base
-        for original, parent, action in steps:
+        mapped = {omit: base}
+        for original, parent, action, side in steps:
+            original_parents = [parent, *side]
+            rebuilt = (
+                [mapped.get(p, p) for p in original_parents]
+                if preserve_merges
+                else [current]
+            )
+            current = rebuilt[0]
             delta_base, delta_target = (
                 (original, parent) if revert_decision else (parent, original)
             )
+            if side:
+                delta_base, reason = verified_merge_base(
+                    lab, original, original_parents, rebuilt
+                )
+                if reason:
+                    return dict(
+                        report,
+                        status="Unsupported history",
+                        failed=original,
+                        reason=reason,
+                    )
+                delta_target = rebuilt[1]
             result = git(
                 lab,
                 "-c",
@@ -181,6 +249,15 @@ def experiment(
                     "merge_base": delta_base,
                     "incoming": delta_target,
                 }
+                if side:
+                    # Synthetic commit timestamps can vary across guided retries.
+                    context = {
+                        "current_tree": context["current_tree"],
+                        "base_tree": out(lab, "rev-parse", delta_base + "^{tree}"),
+                        "incoming_tree": out(
+                            lab, "rev-parse", delta_target + "^{tree}"
+                        ),
+                    }
                 expected = (reuse_contexts or {}).get(original)
                 mismatch = expected is not None and (
                     expected != context or set(paths) != replacements.keys()
@@ -217,10 +294,16 @@ def experiment(
                 tree = out(lab, "write-tree")
             elif result.returncode:
                 return dict(report, status="Replay failed", failed=original)
+            parent_args = [arg for sha in rebuilt for arg in ("-p", sha)]
             current = out(
-                lab, "commit-tree", tree, "-p", current, "-m", "Replay " + original
+                lab, "commit-tree", tree, *parent_args, "-m", "Replay " + original
             )
             entry = {"original": original, "alternative": current}
+            if preserve_merges:
+                mapped[original] = current
+                entry.update(
+                    original_parents=original_parents, alternative_parents=rebuilt
+                )
             if report.get("replay_mode") == "first_parent":
                 entry["first_parent"] = parent
             if apply_after is not None or revert_decision:

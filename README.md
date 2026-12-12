@@ -20,6 +20,8 @@ uv run uvicorn codedna.app:app --host 127.0.0.1 --port 8765
 
 For a first-parent omission report, open **Merge history** to follow the original parent links and see which commits were omitted, replayed directly, or linked through the ancestry of a replayed merge.
 
+To preserve branch structure, choose **Omit commit**, open **Merge and conflict options**, and select **Rebuild both branches of downstream merges**. After running the experiment, open **Merge history** to compare original and rebuilt parents. This mode handles up to 200 affected descendants and stops if Git cannot reproduce a historical merge automatically. [Replay rules](ARCHITECTURE.md#branch-preserving-omission)
+
 [Dashboard](http://127.0.0.1:8765) · [Interactive API reference](http://127.0.0.1:8765/docs)
 
 To explore a different repository, enter its public GitHub HTTPS URL or absolute local working-tree path. Imports use committed data and bypass working-tree edits, Git hooks, and credentials.
