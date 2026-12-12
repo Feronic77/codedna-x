@@ -567,15 +567,18 @@ function conflictEditor(file, form){
         ? {text:compose(true),choices:choices.map(item=>item.choice())}
         : {text:full.value,choices:'full_file'};
 }
-function renderConflictDiff(result,panel,label){
+function renderConflictDiff(result,panel,label,baseLabel='original baseline'){
     const title=document.createElement('h4');
-    title.textContent=label+' against original baseline '+result.baseline.slice(0,12);
+    title.textContent=label+' against '+baseLabel+' '+result.baseline.slice(0,12);
     panel.replaceChildren(title);
     for(const file of result.files){
         const heading=document.createElement('h5');
         heading.textContent=file.path;
+        if(file.old_mode && file.old_mode!==file.new_mode){
+            heading.textContent+=' · '+file.old_mode+' → '+file.new_mode;
+        }
         const diff=document.createElement('pre');
-        diff.textContent=file.reason || file.diff || (file.truncated?'Diff truncated.':'No text changes against the original baseline.');
+        diff.textContent=file.reason || file.diff || (file.truncated?'Diff truncated.':'No text changes.');
         panel.append(heading,diff);
         if(file.truncated && file.diff){
             const notice=document.createElement('p');
@@ -729,6 +732,41 @@ function mergeHistory(report){
     return details;
 }
 
+function mergeReview(review,source,approved){
+    const section=document.createElement('details');
+    section.className='conflict-preview';
+    section.open=!approved;
+    const summary=document.createElement('summary');
+    summary.textContent=(approved?'Applied merge edits':'Review merge edits')+' · '+review.commit.slice(0,12);
+    section.append(summary);
+    const historical=document.createElement('div');
+    renderConflictDiff(review.historical_diff,historical,'Recorded merge','automatic merge');
+    section.append(historical);
+    if(review.proposed_diff){
+        const proposed=document.createElement('div');
+        renderConflictDiff(review.proposed_diff,proposed,'Proposed changes','rebuilt merge');
+        section.append(proposed);
+    }
+    const note=document.createElement('p');
+    section.append(note);
+    if(approved){
+        note.textContent='Approved in report '+source;
+    }else if(review.can_apply){
+        note.textContent='Applying these changes starts a new replay with the saved test settings.';
+        const apply=document.createElement('button');
+        apply.textContent='Apply merge edits and retry';
+        apply.onclick=()=>busy(async()=>{
+            const result=await api(route()+'/experiments/'+source+'/apply-merge-edits',{});
+            await loadReports(result.report_id);
+            renderReport(await api(route()+'/experiments/'+result.report_id));
+        });
+        section.append(apply);
+    }else{
+        note.textContent=review.reason+(review.paths?.length?' · '+review.paths.join(', '):'');
+    }
+    return section;
+}
+
 function renderReport(report){
     const panel=el('report');
     panel.replaceChildren();
@@ -863,6 +901,10 @@ function renderReport(report){
         }
         panel.append(heading,list);
     }
+    for(const approval of report.approved_merges||[]){
+        panel.append(mergeReview(approval.review,approval.report_id,true));
+    }
+    if(report.merge_review)panel.append(mergeReview(report.merge_review,report.id,false));
     if(report.final_diff){
         const diff=document.createElement('details');
         diff.className='conflict-preview';

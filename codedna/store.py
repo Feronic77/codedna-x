@@ -199,7 +199,7 @@ class Store:
             if reusable is not None:
                 report["reuse_settings"] = reusable["settings"]
             retry = report.pop("_retry", None)
-            if retry is not None:
+            if retry is not None and report["status"] == "Conflict":
                 report["can_retry"] = bool(report["paths"]) and all(
                     "draft" in item for item in report["conflict_files"]
                 )

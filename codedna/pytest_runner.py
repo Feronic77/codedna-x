@@ -21,7 +21,7 @@ except ImportError:
 os.chdir('/tmp')
 with tarfile.open(fileobj=sys.stdin.buffer, mode='r|*') as archive:
     archive.extractall(filter='data')
-sys.path[:0] = ['/tmp/src', '/tmp/tests']
+sys.path[:0] = ['/tmp/src', '/tmp/tests', '/tmp']
 os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'
 import pytest
 args = ['-q', '-p', 'no:cacheprovider', '--junitxml=/tmp/results.xml',

@@ -215,7 +215,7 @@ def run(key: str, body: Intervention):
 
 
 def run_experiment(
-    key: str, body: Intervention, retry_of=None, conflict_resolutions=()
+    key: str, body: Intervention, retry_of=None, conflict_resolutions=(), approvals=()
 ):
     store = registry()
     repo, head = store.resolve(key)
@@ -313,7 +313,8 @@ def run_experiment(
         resolutions=replacements,
         apply_after=body.apply_after,
         revert_decision=body.revert_decision is not None,
-        include_diff=bool(conflict_resolutions or body.reuse_resolutions_from),
+        include_diff=bool(conflict_resolutions or body.reuse_resolutions_from or approvals),
+        approvals={item["review"]["commit"]: item for item in approvals},
         reuse_contexts=reuse_contexts,
     )
     if citation:
@@ -336,7 +337,7 @@ def run_experiment(
     if choices:
         result["conflict_resolutions"] = choices
     saved_result = result
-    if result["status"] == "Conflict":
+    if result["status"] == "Conflict" or result.get("merge_review", {}).get("can_apply"):
         settings = body.model_dump() | {"baseline": baseline, "suite_commit": suite}
         saved_result = {**result, "_retry": settings}
     elif result["status"] == "Reconstructed" and applied:
@@ -424,6 +425,23 @@ def resolve_conflict(key: str, report_id: str, body: ConflictResolution):
         Intervention.model_validate(settings),
         retry_of=report_id,
         conflict_resolutions=[*report.get("conflict_resolutions", []), resolution],
+        approvals=report.get("approved_merges", []),
+    )
+
+
+@app.post("/api/repositories/{key}/experiments/{report_id}/apply-merge-edits")
+def apply_merge_edits(key: str, report_id: str):
+    report = registry().report(key, report_id, include_retry=True)
+    review = report.get("merge_review")
+    if not review or not review["can_apply"] or "_retry" not in report:
+        raise ValueError("This report has no applicable merge edits")
+    approval = {"report_id": report_id, "review": review}
+    return run_experiment(
+        key,
+        Intervention.model_validate(report["_retry"]),
+        retry_of=report_id,
+        conflict_resolutions=report.get("conflict_resolutions", []),
+        approvals=[*report.get("approved_merges", []), approval],
     )
 
 

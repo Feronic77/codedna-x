@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 
 from .analysis import redact, revision, snapshot
 from .conflict_diff import text_diff
+from .merge_edits import review_edits
 from .store import git, out
 
 CONFLICT_PREVIEW_LIMIT = 128 * 1024
@@ -87,13 +88,7 @@ def branch_steps(repo, omit, head):
     return steps
 
 
-def verified_merge_base(lab, original, parents, rebuilt):
-    # A fresh merge would silently discard manual edits in a historical merge.
-    historical = git(lab, "merge-tree", "--write-tree", *parents, check=False)
-    if historical.returncode or historical.stdout.strip().decode() != out(
-        lab, "rev-parse", original + "^{tree}"
-    ):
-        return None, "Git could not reproduce the original merge tree automatically"
+def verified_merge_base(lab, rebuilt):
     if rebuilt[0] == rebuilt[1]:
         return None, "The omission would collapse both parents into one"
     bases = git(lab, "merge-base", "--all", *rebuilt, check=False)
@@ -115,6 +110,7 @@ def experiment(
     revert_decision=False,
     include_diff=False,
     reuse_contexts=None,
+    approvals=None,
 ):
     if preserve_merges and (omit_merge or revert_decision or apply_after is not None):
         raise ValueError(
@@ -213,9 +209,19 @@ def experiment(
                 (original, parent) if revert_decision else (parent, original)
             )
             if side:
-                delta_base, reason = verified_merge_base(
-                    lab, original, original_parents, rebuilt
+                historical = git(
+                    lab, "merge-tree", "--write-tree", *original_parents, check=False
                 )
+                if historical.returncode:
+                    return dict(
+                        report,
+                        status="Unsupported history",
+                        failed=original,
+                        reason="Git could not merge the original parents cleanly",
+                    )
+                automatic = historical.stdout.decode().strip()
+                recorded = out(lab, "rev-parse", original + "^{tree}")
+                delta_base, reason = verified_merge_base(lab, rebuilt)
                 if reason:
                     return dict(
                         report,
@@ -294,6 +300,22 @@ def experiment(
                 tree = out(lab, "write-tree")
             elif result.returncode:
                 return dict(report, status="Replay failed", failed=original)
+            if side and automatic != recorded:
+                review = review_edits(lab, original, automatic, recorded, tree)
+                approval = (approvals or {}).get(original)
+                if (
+                    not review["can_apply"]
+                    or not approval
+                    or approval["review"] != review
+                ):
+                    return dict(
+                        report,
+                        status="Merge review required",
+                        failed=original,
+                        merge_review=review,
+                    )
+                tree = review["proposed_tree"]
+                report.setdefault("approved_merges", []).append(approval)
             parent_args = [arg for sha in rebuilt for arg in ("-p", sha)]
             current = out(
                 lab, "commit-tree", tree, *parent_args, "-m", "Replay " + original

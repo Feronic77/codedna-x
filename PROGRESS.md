@@ -582,3 +582,13 @@ Fresh Docker runs used image `sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0d
 The supported range is 200 affected descendants with at most two parents each. Historical merges with manual edits stop for review. The next merge milestone is to expose the difference between a historical merge and Git's automatic result for review before attempting to carry those edits forward. [Replay rules](ARCHITECTURE.md#branch-preserving-omission)
 
 The full Docker-enabled suite passed 50 tests in 85.90 seconds with one optional Ollama skip and the existing Starlette TestClient warning. Ruff, JavaScript syntax and Git whitespace checks passed.
+
+## Historical merge edit review and transfer - 2026-12-12
+
+Branch-preserving omission now pauses when Git cleanly merges the original parents but produces a different tree from the recorded merge. The dashboard shows the historical diff and a proposed three-way transfer onto the rebuilt merge. Approval retries from the saved settings, rechecks the trees and previews, and records the approval in the new report. The sandbox pytest runner now includes the extracted repository root after src and tests to support Click's earlier flat package layout.
+
+Verified in Edge on Click at `466d0add86f48502db9c02c32e30287d39ab866b`, omitting second-parent merge `856f0b72c8d91d1abbdaff97eecb1528810f5eb2`. Review `d273b2b6608241ef915acea9501cafdd` showed the removal of a two-line ZSH completion entry in CHANGES.rst. Both previews matched. After approval, report `d010d1cb573f45d196cd724ccb7350cf` recorded rebuilt parents `4a5ef3cd645e2ddd66d8b18e3967fe897173bc3a` and `37d897069f58f7f2a016c14b0620c6d387430b4b`. Both snapshots had tree `fe25ca1c47bebb8c54934cf677d990ca29b7e847`. Docker image `sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0df6bb043e4764b065a8f37` ran the pinned suite on each snapshot with 279 passes, 22 skips and zero failures or errors per run. Both saved reports reopened in Edge. The managed Git fingerprint matched before and after.
+
+A controlled test verified that a merge correction survived alongside an omitted file and a later commit. It checked stale approval rejection, blocked transfer conflicts, masked content, binary changes, private retry settings and source immutability. The Docker-enabled suite passed 51 tests in 55.99 seconds with one optional Ollama skip and the existing TestClient warning. Ruff, JavaScript syntax and Git whitespace checks passed.
+
+The next merge milestone is guided resolution when the historical correction conflicts with the rebuilt tree. Original parents that Git cannot merge cleanly still stop replay. [Review protocol](ARCHITECTURE.md#reviewing-historical-merge-edits)
