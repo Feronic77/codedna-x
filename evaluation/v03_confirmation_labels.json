@@ -1,0 +1,37 @@
+{
+  "windows": [
+    {
+      "id": "typing-extensions",
+      "repository": "python/typing_extensions",
+      "end": "e9ae26f5286edee9262727755ecb9ad16e999192",
+      "fixes": [],
+      "additional_trace_labels": [
+        {"issues": [645], "pr": 646, "merge": "7ee9e05fd484d06899ce56e80f5e1aa4c760fc03", "paths": ["src/typing_extensions.py"]},
+        {"issues": [556], "pr": 557, "merge": "ebe2b9405c493749429de6c82c8daddd1107c9e2", "paths": ["src/typing_extensions.py"]}
+      ],
+      "questions": [
+        {"id": "type-parameters", "query": "Trace issue #645 through src/typing_extensions.py to paired test results", "issues": [645]},
+        {"id": "older-concatenate-fix", "query": "Trace issue #556 through src/typing_extensions.py to paired test results", "issues": [556]},
+        {"id": "typing-file-ambiguity", "query": "Trace src/typing_extensions.py to paired test results", "issues": [645, 556], "choices": true},
+        {"id": "pre-close", "at": "7ee9e05fd484d06899ce56e80f5e1aa4c760fc03^1", "query": "Trace issue #645 through src/typing_extensions.py to paired test results", "issues": []},
+        {"id": "missing-function", "query": "Trace MissingBenchmarkTyping.make_nonexistent_alias to paired test results", "issues": []}
+      ]
+    },
+    {
+      "id": "jinja",
+      "repository": "pallets/jinja",
+      "end": "767b23617628419ae3709ccfb02f9602ae9fe51f",
+      "fixes": [],
+      "additional_trace_labels": [
+        {"issues": [2027], "pr": 2029, "merge": "1dc04bccf9384cced4262d7ca7157638b0ebd970", "paths": ["src/jinja2/utils.py"]},
+        {"issues": [1253], "pr": 1665, "merge": "c8fdce1e0333f1122b244b03a48535fdd7b03d91", "paths": ["src/jinja2/idtracking.py"]}
+      ],
+      "questions": [
+        {"id": "older-id-tracking-fix", "query": "Trace issue #1253 through src/jinja2/idtracking.py to paired test results", "issues": [1253]},
+        {"id": "utils-file", "query": "Trace src/jinja2/utils.py to paired test results", "issues": [2027]},
+        {"id": "unrelated-file", "query": "Trace issue #2027 through src/jinja2/filters.py to paired test results", "issues": [], "closure": [2027]},
+        {"id": "pre-close", "at": "1dc04bccf9384cced4262d7ca7157638b0ebd970^1", "query": "Trace issue #2027 through src/jinja2/utils.py to paired test results", "issues": []}
+      ]
+    }
+  ]
+}
