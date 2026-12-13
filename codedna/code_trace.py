@@ -3,6 +3,7 @@
 import ast
 import re
 from copy import copy
+from dataclasses import dataclass
 from difflib import unified_diff
 from pathlib import PurePosixPath
 from urllib.error import URLError
@@ -12,7 +13,7 @@ from .analysis import redact, snapshot
 from .decisions import trace
 from .github_evidence import REMOTE, _get, public_pull_records
 from .retain import function_scope, resolve_function
-from .store import git
+from .store import git, out
 
 HISTORY_LIMIT = 60
 PR_LIMIT = 12
@@ -142,6 +143,12 @@ def _read_python(repo, revision, path):
         return None
 
 
+def _body(node):
+    if ast.get_docstring(node, clean=False) is not None:
+        return node.body[1:]
+    return node.body
+
+
 def _definition(source, symbol):
     if source is None:
         return None
@@ -150,14 +157,58 @@ def _definition(source, symbol):
         node = resolve_function(tree, symbol)
     except ValueError:
         return None
-    body = node.body
-    if ast.get_docstring(node, clean=False) is not None:
-        body = body[1:]
     return (
         node.lineno,
-        [ast.dump(statement) for statement in body],
+        [ast.dump(statement) for statement in _body(node)],
         lines[node.lineno - 1 : node.end_lineno],
     )
+
+
+def _shape(node, *, header=False):
+    unnamed = copy(node)
+    unnamed.name = ""
+    if header:
+        unnamed.body = []
+    return ast.dump(unnamed)
+
+
+def _statements(node):
+    return [(ast.dump(stmt), sum(1 for _ in ast.walk(stmt))) for stmt in _body(node)]
+
+
+def _one_statement_edit(before, after):
+    """Require one local edit with enough unchanged structure on both sides."""
+    shorter, longer = sorted((before, after), key=len)
+    if len(shorter) < 2 or len(longer) - len(shorter) > 1:
+        return False
+    start = 0
+    while start < len(shorter) and before[start] == after[start]:
+        start += 1
+    if start == len(longer):
+        return False
+    tail = len(longer) - start - 1
+    if tail and before[-tail:] != after[-tail:]:
+        return False
+
+    # Two trivial lines around a large rewrite are weak evidence of identity.
+    anchors = longer[:start] + longer[start + 1 :]
+    if len({shape for shape, size in anchors if size >= 4}) < 2:
+        return False
+    retained = sum(size for _, size in anchors)
+    if len(before) == len(after) and shorter[start][1] > retained:
+        return False
+    return longer[start][1] <= retained
+
+
+def _edited_matches(target, functions):
+    """Include unchanged copies so that they also block an ambiguous match."""
+    header = _shape(target, header=True)
+    body = _statements(target)
+    for node in functions:
+        if header == _shape(node, header=True):
+            other = _statements(node)
+            if body == other or _one_statement_edit(body, other):
+                yield node
 
 
 def _previous_symbol(before, after, symbol):
@@ -171,11 +222,6 @@ def _previous_symbol(before, after, symbol):
     except ValueError:
         return None
 
-    def fingerprint(node):
-        unnamed = copy(node)
-        unnamed.name = ""
-        return ast.dump(unnamed)
-
     def functions(scope):
         return [
             node
@@ -183,20 +229,58 @@ def _previous_symbol(before, after, symbol):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         ]
 
-    shape = fingerprint(target)
-    predecessors = [node for node in functions(previous) if fingerprint(node) == shape]
-    successors = [node for node in functions(current) if fingerprint(node) == shape]
-    if len(predecessors) != 1 or successors != [target]:
+    if any(getattr(node, "name", None) == target.name for node in previous):
+        return None
+    prior, present = functions(previous), functions(current)
+    shape = _shape(target)
+    predecessors = [node for node in prior if _shape(node) == shape]
+    exact = bool(predecessors)
+    if not exact:
+        predecessors = list(_edited_matches(target, prior))
+    if len(predecessors) != 1:
         return None
     old = predecessors[0]
     if any(getattr(node, "name", None) == old.name for node in current):
         return None
     if sum(getattr(node, "name", None) == old.name for node in previous) != 1:
         return None
+    if exact:
+        successors = [node for node in present if _shape(node) == shape]
+    else:
+        if _statements(old) == _statements(target):
+            return None
+        successors = list(_edited_matches(old, present))
+    if successors != [target]:
+        return None
     return ".".join([*parents, old.name])
 
 
+@dataclass(frozen=True)
+class HistoryChange:
+    commit: str
+    subject: str
+    path: str
+    inferred_move: bool
+    symbol: str | None = None
+    before: tuple[int, list[str], list[str]] | None = None
+    after: tuple[int, list[str], list[str]] | None = None
+    renames: tuple[tuple[dict, dict], ...] = ()
+
+
+def _lineage_node(commit, path, symbol, line, relation):
+    return {
+        "kind": "lineage",
+        "relation": relation,
+        "commit": commit,
+        "symbol": symbol,
+        "line": line,
+        "path": path,
+        "text": f"{symbol} · {path} line {line} · {commit}",
+    }
+
+
 def _function_history(repo, selected, path, symbol):
+    renames = ()
     for sha, subject, current_path, previous_path, inferred_move in _path_history(
         repo, selected, path
     ):
@@ -206,15 +290,41 @@ def _function_history(repo, selected, path, symbol):
             return
         previous = _read_python(repo, sha + "^1", previous_path)
         before = _definition(previous, symbol)
+        earlier_symbol = symbol
         if before is None:
             old_symbol = _previous_symbol(previous, current, symbol)
             if old_symbol:
-                symbol = old_symbol
-                continue
+                earlier_symbol = old_symbol
+                before = _definition(previous, old_symbol)
+                if before[1] != after[1]:
+                    parent = out(repo, "rev-parse", sha + "^1")
+                    pair = (
+                        _lineage_node(
+                            parent,
+                            previous_path,
+                            old_symbol,
+                            before[0],
+                            "Previous definition",
+                        ),
+                        _lineage_node(
+                            sha, current_path, symbol, after[0], "Renamed definition"
+                        ),
+                    )
+                    renames = (pair, *renames)
         if before is None or before[1] != after[1]:
-            yield sha, subject, current_path, symbol, before, after, inferred_move
+            yield HistoryChange(
+                sha,
+                subject,
+                current_path,
+                inferred_move,
+                symbol,
+                before,
+                after,
+                renames,
+            )
         if before is None:
             return
+        symbol = earlier_symbol
 
 
 def _pull_issues(slug, number, sha, records):
@@ -271,29 +381,21 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
         _function_history(repo, selected, selected_path, symbol)
         if symbol
         else (
-            (sha, subject, path, None, None, None, inferred_move)
+            HistoryChange(sha, subject, path, inferred_move)
             for sha, subject, path, _, inferred_move in _path_history(
                 repo, selected, selected_path
             )
         )
     )
-    for sha, subject, path, historical_symbol, before, after, inferred_move in history:
-        hint = PR_HINT.search(subject)
+    for change in history:
+        hint = PR_HINT.search(change.subject)
         if not hint:
             continue
-        matches.append(
-            (
-                sha,
-                int(hint[1] or hint[2]),
-                path,
-                historical_symbol,
-                before,
-                after,
-                inferred_move,
-            )
-        )
+        matches.append((change, int(hint[1] or hint[2])))
     # Prefer candidates with stored experiments, but require independent GitHub verification.
-    matches.sort(key=lambda entry: not store.reports_for_intervention(key, entry[0]))
+    matches.sort(
+        key=lambda entry: not store.reports_for_intervention(key, entry[0].commit)
+    )
     results = []
     seen = set()
     offset = 0 if symbol else offset
@@ -301,9 +403,9 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
     records = public_pull_records(slug, [entry[1] for entry in matches[offset:stop]])
     verified_prs = 0
     for index in range(offset, stop):
-        sha, pr_number, path, historical_symbol, before, after, inferred_move = matches[
-            index
-        ]
+        change, pr_number = matches[index]
+        sha, path = change.commit, change.path
+        before, after = change.before, change.after
         count = len(results)
         for number in _pull_issues(slug, pr_number, sha, records):
             if number in seen:
@@ -328,7 +430,7 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
                 code = {
                     "kind": "code",
                     "relation": "implementation changed in merge",
-                    "text": f"{historical_symbol} · {path}",
+                    "text": f"{change.symbol} · {path}",
                     "path": path,
                     "commit": sha,
                     "url": f"https://github.com/{slug}/blob/{sha}/{quote(path)}#L{after[0]}",
@@ -346,7 +448,8 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
                         **finding,
                         "trace_path": path,
                         "trace_selected_path": selected_path,
-                        "trace_inferred_file_move": inferred_move,
+                        "trace_inferred_file_move": change.inferred_move,
+                        "trace_renames": change.renames,
                     },
                     code,
                 )

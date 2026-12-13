@@ -7,7 +7,7 @@ from .analysis import redact
 from .code_trace import discover
 from .decisions import trace
 from .store import git
-from .verifier import SUPPORTED, UNKNOWN, VERIFIED, paired_observation
+from .verifier import INFERRED, SUPPORTED, UNKNOWN, VERIFIED, paired_observation
 
 ISSUE = re.compile(r"\bissue\s*#([1-9][0-9]{0,8})\b", re.IGNORECASE)
 PATH = re.compile(r"(?:[\w.-]+/)*[\w.-]+\.py\b")
@@ -18,9 +18,16 @@ QUALIFIED = re.compile(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b")
 
 
 def _answer(text, chains=(), *, complete=False):
+    classification = UNKNOWN
+    if complete:
+        classification = (
+            INFERRED
+            if any(chain["classification"] == INFERRED for chain in chains)
+            else SUPPORTED
+        )
     return {
         "retriever": "Temporal evidence chain",
-        "classification": SUPPORTED if complete else UNKNOWN,
+        "classification": classification,
         "answer": text,
         "chains": list(chains),
         "evidence": [],
@@ -222,6 +229,19 @@ def _render_trace(repo, selected, store, key, finding, number, paths, code):
         }
         for item in files[:5]
     ]
+    renames = finding.get("trace_renames", ())
+    for previous, renamed in renames:
+        chains.append(
+            {
+                "classification": INFERRED,
+                "text": (
+                    f"{previous['symbol']} likely became {renamed['symbol']} in "
+                    f"{renamed['commit'][:12]}. The signatures match and one statement "
+                    "changed. Each definition has only one matching counterpart in its scope."
+                ),
+                "nodes": [previous, renamed],
+            }
+        )
     observations = 0
     for report_id, intervention in store.reports_for_intervention(key, sha):
         proof, _ = paired_observation(repo, selected, store, key, report_id)
@@ -263,6 +283,8 @@ def _render_trace(repo, selected, store, key, finding, number, paths, code):
     message = (
         f"Issue #{number} was closed by PR #{closing['number']}, merged as {sha[:12]}."
     )
+    if renames:
+        message += " The link to the requested function depends on an inferred rename."
     selected_path = finding.get("trace_selected_path")
     if selected_path and selected_path != finding["trace_path"]:
         message += f" The cited path at the merge was {redact(finding['trace_path'])}."

@@ -80,7 +80,14 @@ function renderEvidenceChains(answer, panel){
         for(const node of chain.nodes){
             const item=document.createElement('li');
             if(node.relation)item.append(node.relation+' · ');
-            if(node.url)item.append(citationLink(node.url,node.text));
+            if(node.kind==='lineage'){
+                const name=document.createElement('strong');
+                name.textContent=node.symbol;
+                const source=document.createElement('code');
+                source.textContent=node.path+'#L'+node.line+' · '+node.commit;
+                item.className='lineage-source';
+                item.append(name,source);
+            }else if(node.url)item.append(citationLink(node.url,node.text));
             else item.append(node.text);
             if(node.kind==='code'&&node.changes.length){
                 const excerpt=document.createElement('pre');
