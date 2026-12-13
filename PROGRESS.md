@@ -612,3 +612,24 @@ At `8b971f73743aa3bec1f09414377d3d01369de1bd`, omitting `f800a6f69e668f5bca874c2
 Each of the four snapshots had 279 passes, 22 skips and zero errors or failures on image `sha256:d3e1a60f252e23e4c3ab4d36d43c11ee9c7b5926e0df6bb043e4764b065a8f37`. The managed Click fingerprints matched. Verified both saved outcomes in Edge and checked the [transfer editor](docs/click-transfer-editor.png) at 390 and 1280 px. The Docker- and Ollama-enabled suite passed all 58 tests in 93.58 seconds with the existing TestClient warning. Ruff, JavaScript syntax and whitespace checks passed.
 
 Remaining limitations include historical conflicts with different input blobs and merges with more than two parents. Next roadmap priority is historical function tracing across simultaneous rename and body edits with ambiguity checks. The prospective risk study remains open until January 11, 2027.
+
+## Tracing a rename and a body edit in one commit - 2026-12-13
+
+Function-first Q&A can now follow a unique Python rename with one small statement change in the same scope. [Matching rules](ARCHITECTURE.md#following-a-renamed-function) require an unchanged signature and enough distinct unchanged statements. CodeDNA X labels the connection **Inferred** and cites both definitions by commit, file and line. The issue closure, historical diff and any paired test results keep separate classifications. Nine new tests cover matching, ambiguity, cutoffs, source immutability and how a saved test observation affects the answer.
+
+The [live trace benchmark](README.md#verify) passed 20/20 questions and validated 28/28 returned chains across Click and ItsDangerous. All 20 answers correctly withheld paired outcomes because the registry was empty. The new cases use controlled edits on upstream trees. On Click, the renamed method at `479834ab109c67ebf105801a11db730fbb551a0c` connected to the previous definition at `5c297f33c6b1838089614201f3947768eb00dcf3`. Both were at line 142 in the fixture. The historical trace reached [issue #3571](https://github.com/pallets/click/issues/3571), [PR #3769](https://github.com/pallets/click/pull/3769) and [ProgressBar.render_finish at the merge](https://github.com/pallets/click/blob/150d1071d69c5cdad7de78590013ffe56cf9e3bb/src/click/_termui_impl.py#L156). The one-statement ItsDangerous method at fixture commit `ce5471c3b70d12491ea4470db8669072e5184fa7` produced no chain.
+
+Verified the [Click evidence panel](docs/click-edited-rename.png) in Edge at 1280 and 390 pixels. Selecting the revision before the rename cleared the new name's citations. File hashes of the managed Click import and the controlled fixture matched before and after the dashboard run.
+
+Separately, `uv run python -m evaluation.click_renames <click-import-id>` checks [four hand-picked upstream renames](evaluation/click_renames.py) offline using Git and Python syntax trees. It compares both citation locations and checks that the tracer reaches an earlier change under the old name. Three matched and one was missed. These examples only evaluate code history. The sample is too small and selective for a general accuracy estimate.
+
+| Upstream Click change | Observed result |
+| --- | --- |
+| [`_verify_python3_env` → `_verify_python_env`](https://github.com/pallets/click/commit/a1d726b5a244a831533e4d27a5be3975288de698) | Matched both definitions and followed the previous name |
+| [`normalize_opt` → `_normalize_opt`](https://github.com/pallets/click/commit/988c683963b14ced1b32a8cda9f9b466c32d9df1) | Matched both definitions and followed the previous name |
+| [`test_base_command` → `test_custom_parser`](https://github.com/pallets/click/commit/edcd2dc240f7f97ca5ef5b3c1f43c34234e2fee3) | Matched both definitions and followed the previous name |
+| [`MultiCommand._make_parser` → `MultiCommand.make_parser`](https://github.com/pallets/click/commit/d5e2fbf6774e19db6492a410e0f955d865822736) | Abstained. The changed statement outweighed the retained code and just one remaining statement met the size threshold |
+
+The two live runs produced byte-identical JSON reports with SHA-256 `7b39ebb38b2be1ddb57ba3b0fd0c1f1066e100f9793b307040ae6656e44d9a9b`. The final local report is `.codedna/edited-symbol-final-20261213.json`. With the tracer at `6c96b3bf45450bbf71b2ae88ac56f10dfba8a1c2`, all 67 project tests passed with Docker and Ollama enabled in 531.87 seconds. The existing Starlette TestClient deprecation warning remains. Parsing the old Click source separately emitted an invalid escape warning. Ruff lint and formatting checks, JavaScript syntax and Git whitespace checks passed.
+
+Next, evaluate moves between Python scopes, starting with unique unchanged definitions and explicit controls for copies. Large rewrites and ambiguous matches still stop the trace. The prospective risk study remains open until January 11, 2027.

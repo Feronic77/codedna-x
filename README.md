@@ -42,11 +42,20 @@ Ask “Trace ProgressBar.render_finish to paired test results” on the pinned C
 
 ![Paired pytest outcomes in the Click experiment dashboard](docs/click-paired-tests.png)
 
+For a renamed Python function, ask with its name at the selected revision. If the rename also changed one statement, the dashboard can show both definitions under **Inferred**. In this [controlled Click example](docs/click-edited-rename.png) the original issue and merge are verified. The benchmark deliberately has no paired reports, so the test question remains **Insufficient evidence**. [How the tracer decides](ARCHITECTURE.md#following-a-renamed-function)
+
 ## Verify
 
 ```powershell
 uv run python -m pytest -q
 uv run ruff check
+```
+
+To check historical citations against public Click and ItsDangerous data, run the live benchmark with GitHub CLI signed in. It builds its controlled renames in temporary copies and writes the 20 labeled results under the ignored data directory.
+
+```powershell
+New-Item -ItemType Directory -Force .codedna | Out-Null
+uv run python -m evaluation.history_trace .codedna/history-trace.json --edited-move --edited-symbol
 ```
 
 ## Scope

@@ -1,6 +1,7 @@
 """Run the live GitHub trace benchmark with an empty experiment registry."""
 
 import argparse
+import ast
 import gc
 import json
 import re
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from codedna.app import app
 from codedna.store import Store, git, out
-from codedna.verifier import UNKNOWN
+from codedna.verifier import INFERRED, SUPPORTED, UNKNOWN
 
 REPOSITORIES = (
     {
@@ -76,7 +77,7 @@ def cases(label, repo):
     )
 
 
-def rename_fixture(store, repo, label, slug, *, edited_move=False):
+def rename_fixture(store, repo, label, slug, *, edited_move=False, edited_symbol=False):
     """Build a controlled file move on a pinned upstream tree without a checkout."""
     local = store.root / f"{label['name']}-rename-fixture"
     shutil.copytree(repo, local / ".git")
@@ -127,36 +128,98 @@ def rename_fixture(store, repo, label, slug, *, edited_move=False):
         body,
     )
     assert count == 1
-    edited_blob = (
-        git(local, "hash-object", "-w", "--stdin", input_bytes=edited)
-        .stdout.decode()
-        .strip()
-    )
-    git(local, "update-index", "--add", "--cacheinfo", f"{mode},{edited_blob},{new}")
+
+    def update_source(content):
+        oid = (
+            git(local, "hash-object", "-w", "--stdin", input_bytes=content)
+            .stdout.decode()
+            .strip()
+        )
+        git(local, "update-index", "--add", "--cacheinfo", f"{mode},{oid},{new}")
+
+    update_source(edited)
     rename_commit = commit_index(commit, stamp + 1, "Rename the benchmark function")
-    git(local, "update-ref", "HEAD", rename_commit)
+    questions = (
+        ("renamed-file", commit, f"Trace {new} to paired test results", "code"),
+        (
+            "moved-function",
+            commit,
+            f"Trace {label['symbol']} to paired test results",
+            "code",
+        ),
+        (
+            "renamed-function",
+            rename_commit,
+            f"Trace {scope}.{renamed} to paired test results",
+            "code",
+        ),
+    )
+    head = rename_commit
+    if edited_symbol:
+        changed = renamed + "_edited"
+        definition = f"def {renamed}(".encode()
+        assert edited.count(definition) == 1
+        before, after = edited.split(definition)
+        if label["name"] == "click":
+            old_value, new_value = (
+                b"self._completed_intervals = 0",
+                b"self._completed_intervals = 1",
+            )
+            expected = "code"
+        else:
+            old_value, new_value = b"tz=timezone.utc", b"tz=timezone.max"
+            expected = "none"
+        assert old_value in after.split(b"\n    def ", 1)[0]
+        update_source(
+            before + f"def {changed}(".encode() + after.replace(old_value, new_value, 1)
+        )
+        head = commit_index(
+            rename_commit, stamp + 2, "Rename and edit the benchmark function"
+        )
+        questions += (
+            (
+                "edited-function",
+                head,
+                f"Trace {scope}.{changed} to paired test results",
+                expected,
+            ),
+        )
+    git(local, "update-ref", "HEAD", head)
     item = store.ingest(str(local))
     managed, _ = store.resolve(item["id"])
     git(managed, "config", "remote.origin.url", slug)
-    return (
-        item,
-        managed,
-        (
-            ("renamed-file", commit, f"Trace {new} to paired test results", "code"),
-            (
-                "moved-function",
-                commit,
-                f"Trace {label['symbol']} to paired test results",
-                "code",
-            ),
-            (
-                "renamed-function",
-                rename_commit,
-                f"Trace {scope}.{renamed} to paired test results",
-                "code",
-            ),
-        ),
-    )
+    return item, managed, questions
+
+
+def audit_symbol_chain(repo, label, revision, nodes):
+    """Verify both inferred endpoints against the fixture's local Git objects."""
+    if len(nodes) != 2:
+        return False
+    path = label["path"].removesuffix(".py") + "_renamed.py"
+    parent = out(repo, "rev-parse", revision + "^1")
+    previous = label["symbol"] + "_renamed"
+    endpoints = ((parent, previous), (revision, previous + "_edited"))
+    for node, (sha, symbol) in zip(nodes, endpoints, strict=True):
+        if (
+            node["kind"] != "lineage"
+            or node.get("commit") != sha
+            or node.get("path") != path
+            or node.get("symbol") != symbol
+            or node.get("url")
+        ):
+            return False
+        scope, name = symbol.rsplit(".", 1)
+        tree = ast.parse(git(repo, "show", f"{sha}:{path}").stdout)
+        lines = [
+            method.lineno
+            for cls in tree.body
+            if isinstance(cls, ast.ClassDef) and cls.name == scope
+            for method in cls.body
+            if isinstance(method, ast.FunctionDef) and method.name == name
+        ]
+        if lines != [node.get("line")]:
+            return False
+    return True
 
 
 def score(repo, label, slug, case, answer):
@@ -169,6 +232,8 @@ def score(repo, label, slug, case, answer):
     ]
     closure = [*prefix]
     valid = []
+    edited = name == "edited-function"
+    inferred_count = 0
     file_only = name in {"file", "renamed-file"}
     required_issues = {label["issue"]}
     if file_only and label["name"] == "itsdangerous":
@@ -176,6 +241,12 @@ def score(repo, label, slug, case, answer):
     seen_issues = set()
     for chain in answer.get("chains", []):
         nodes = chain["nodes"]
+        if edited and chain["classification"] == INFERRED:
+            inferred_count += 1
+            valid.append(
+                expected == "code" and audit_symbol_chain(repo, label, revision, nodes)
+            )
+            continue
         links = [(node["kind"], node.get("url")) for node in nodes]
         if file_only:
             valid.append(audit_file_chain(repo, label, slug, nodes))
@@ -199,6 +270,14 @@ def score(repo, label, slug, case, answer):
             and code["path"] == label["path"]
             and code["commit"] == label["merge"]
             and code["diff_url"] == prefix[-1][1]
+            and (
+                not edited
+                or (
+                    chain["classification"] == SUPPORTED
+                    and code["text"] == f"{label['symbol']} · {label['path']}"
+                    and code["url"] == f"{code_url}#L{label['line']}"
+                )
+            )
             and (not suffix or 1 <= line <= len(source))
             and (
                 not name.endswith("function")
@@ -210,6 +289,8 @@ def score(repo, label, slug, case, answer):
         )
     abstained = answer["classification"] == UNKNOWN
     chains_correct = not valid if expected == "none" else bool(valid) and all(valid)
+    if edited and expected == "code":
+        chains_correct = chains_correct and inferred_count == 1 and len(valid) == 2
     if file_only:
         choices = answer.get("trace_choices", [])
         chains_correct = chains_correct and required_issues <= seen_issues
@@ -218,7 +299,7 @@ def score(repo, label, slug, case, answer):
                 chains_correct
                 and {choice["issue"] for choice in choices} == seen_issues
             )
-    return {
+    row = {
         "case": name,
         "revision": revision,
         "question": question,
@@ -234,6 +315,17 @@ def score(repo, label, slug, case, answer):
             for chain in answer.get("chains", [])
         ],
     }
+    if edited:
+        row["chain_classifications"] = [
+            chain["classification"] for chain in answer.get("chains", [])
+        ]
+        row["lineage"] = [
+            node
+            for chain in answer.get("chains", [])
+            if chain["classification"] == INFERRED
+            for node in chain["nodes"]
+        ]
+    return row
 
 
 def audit_file_chain(repo, label, slug, nodes):
@@ -284,7 +376,7 @@ def audit_file_chain(repo, label, slug, nodes):
     )
 
 
-def evaluate(*, edited_move=False):
+def evaluate(*, edited_move=False, edited_symbol=False):
     from pytest import MonkeyPatch
 
     with (
@@ -304,7 +396,12 @@ def evaluate(*, edited_move=False):
                     repo, "merge-base", "--is-ancestor", label["revision"], head
                 ).returncode
                 fixture, fixture_repo, rename_cases = rename_fixture(
-                    store, repo, label, slug, edited_move=edited_move
+                    store,
+                    repo,
+                    label,
+                    slug,
+                    edited_move=edited_move,
+                    edited_symbol=edited_symbol,
                 )
                 rows = []
                 for imported, source, questions in (
@@ -320,7 +417,11 @@ def evaluate(*, edited_move=False):
                         response.raise_for_status()
                         answer = response.json()
                         row = score(source, label, slug, case, answer)
-                        if edited_move and imported is fixture:
+                        if (
+                            edited_move
+                            and imported is fixture
+                            and row["expected"] == "code"
+                        ):
                             notes = [
                                 chain["text"]
                                 for chain in answer.get("chains", [])
@@ -348,9 +449,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--edited-move", action="store_true")
+    parser.add_argument(
+        "--edited-symbol",
+        action="store_true",
+        help="Add a long-method rename with a small edit and a one-statement abstention control.",
+    )
     args = parser.parse_args()
     args.output.write_text(
-        json.dumps(evaluate(edited_move=args.edited_move), indent=2) + "\n",
+        json.dumps(
+            evaluate(edited_move=args.edited_move, edited_symbol=args.edited_symbol),
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
 
