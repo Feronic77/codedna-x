@@ -1,5 +1,11 @@
 # CodeDNA X
 
+**Counterfactual Software Evolution and Intelligence Engine Using Temporal Graph RAG**
+
+**Windows portfolio build 1.0.0** · Extract the ZIP first. With Git, Python 3.12+ and uv installed, double-click **Start CodeDNA.cmd**. Keep the terminal open. First launch may download locked dependencies. The launcher picks a free local port, opens the dashboard and keeps demo data in `.codedna/showcase` by default. Press Ctrl+C in the terminal to stop.
+
+[Two-minute walkthrough and results](docs/submission.md) · [Interview and résumé material](docs/portfolio.md) · [Architecture](ARCHITECTURE.md)
+
 CodeDNA X traces how Python repositories evolved and tests what would happen if a historical change had landed differently. In Click, omitting the progress-bar fix brought back six regression failures. The same pytest suite had zero failures on the original snapshot. [Reproduce the Click experiment](docs/click-reproduction.md) · [Inspect the measured results](docs/click-results.json)
 
 ## Run locally
@@ -7,8 +13,7 @@ CodeDNA X traces how Python repositories evolved and tests what would happen if 
 Install Git 2.50 or newer, Python 3.12 or newer, and uv. The built-in invoice demo can be replayed without Docker, Ollama, or GitHub authentication once the project is cloned.
 
 ```powershell
-git clone https://github.com/Feronic77/codedna-x.git
-cd codedna-x
+# From the extracted folder containing pyproject.toml
 uv sync --locked
 uv run python -m codedna.demo
 uv run uvicorn codedna.app:app --host 127.0.0.1 --port 8765

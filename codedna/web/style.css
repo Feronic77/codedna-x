@@ -1,5 +1,15 @@
 :root{font:16px/1.5 Inter,"Segoe UI",sans-serif;color:#e6edf4;background:#101821;color-scheme:dark}*{box-sizing:border-box}body{margin:0}header,main{max-width:1100px;margin:auto;padding:22px}header{display:flex;align-items:center;gap:20px;border-bottom:1px solid #384758}header strong{font-size:26px}em,a{color:#72dec2}a{margin-left:auto}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.045em;margin:20px 0}article,section{background:#192532;border:1px solid #344555;border-radius:14px;padding:22px;margin:18px 0}section,form{display:flex;gap:14px;align-items:end;flex-wrap:wrap}label{flex:1;min-width:0}input:not([type=checkbox]),select,button{font:inherit;padding:10px 14px;border-radius:7px;border:1px solid #45596d}input:not([type=checkbox]),select{display:block;width:100%;background:#101b27;color:inherit}form>input{flex:1}button{cursor:pointer;background:#8de3cb;color:#112a27;font-weight:600}button:disabled{opacity:.55}h2{margin:0 0 10px;font-size:21px}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bccee0}#network button{margin:4px;background:#26394a;color:#c4e6ed}#status{color:#99ddca}li{margin-bottom:8px}@media(max-width:600px){header span{display:none}section{display:grid}}
 article>label,article>details,article>button,#report{display:block;margin:12px 0}
+nav{display:flex;gap:12px 22px;flex-wrap:wrap}nav a{margin:0;text-decoration:none}nav a:hover{text-decoration:underline}
+:target{scroll-margin-top:32px}
+.imports{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin:18px 0;align-items:start}
+.imports>div{position:relative;display:grid;gap:6px;text-align:center;color:#aabfd3;overflow-wrap:anywhere}
+.imports small{font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.imports strong{padding:12px;color:#8de3cb;background:#103331;border:1px solid #408976;border-radius:8px}
+.imports>div:has(button)::after{position:absolute;top:35px;color:#8de3cb;font-size:22px;content:"→"}
+.imports>div:first-child::after{right:-26px}.imports>div:last-child::after{left:-26px}
+#network button:hover{border-color:#8de3cb}
+@media(max-width:650px){.imports{grid-template-columns:minmax(0,1fr)}.imports>div:has(button)::after{content:"↓";left:50%;right:auto;top:auto;bottom:-32px}.imports>div:last-child::after{top:-32px;bottom:auto}section{grid-template-columns:minmax(0,1fr)}}
 article details label{display:block;margin:10px 0}
 textarea{display:block;width:100%;padding:10px;font:inherit;color:inherit;background:#101b27;border:1px solid #45596d;border-radius:7px}
 #report{overflow-x:auto}#report table{width:100%;border-collapse:collapse;margin:14px 0}

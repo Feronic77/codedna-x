@@ -1,5 +1,22 @@
 # Architecture
 
+```mermaid
+flowchart LR
+  UI[Browser dashboard] --> API[FastAPI on loopback]
+  API --> DB[(SQLite registry and reports)]
+  API --> Git[Managed Git objects]
+  Git --> AST[Python AST by revision]
+  AST --> Q[Temporal retrieval]
+  GH[Public GitHub records] --> Q
+  E[Optional Ollama embeddings] --> Q
+  Q --> V[Citation and claim checks]
+  DB --> V
+  Git --> R[Disposable Git replay]
+  R --> D[Isolated paired Docker runs]
+  D --> DB
+  V --> UI
+```
+
 GitHub HTTPS clone or local Git import → managed bare object store → Git history and on-demand Python AST snapshots → hybrid retrieval → cited report.
 
 Counterfactual runs use a disposable Git object store. By default omission replays linear downstream history. With first-parent replay enabled, it starts from the target's first parent and applies each later mainline commit's change relative to its first parent, including two-parent merges. The reconstructed history contains synthetic single-parent commits. Conflicts retain the failed commit and paths and may be resolved in a new run. The original imported ref remains pinned. Paired tests use the same suite and image across both trees. Docker is an optional local execution dependency.

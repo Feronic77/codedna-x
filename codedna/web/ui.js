@@ -23,7 +23,47 @@ async function historyView(){
     await graph();
     await loadReports();
 }
-async function graph(){for(const id of ['network','detail','evidence','decision-evidence','debt-results','risk-results','claim-result'])el(id).replaceChildren();const g=await api(route()+'/graph?commit='+el('rev').value);el('metrics').textContent=g.nodes.length+' Python files · '+g.edges.length+' resolved imports · '+g.skipped.length+' skipped';for(const n of g.nodes){const b=document.createElement('button');b.textContent=n.path;b.onclick=()=>{el('detail').textContent=[n.path,...g.edges.filter(e=>e.source===n.path||e.target===n.path).map(e=>e.source+':'+e.line+' → '+e.target),...n.symbols.map(s=>s.kind+' '+s.name+' · line '+s.line)].join('\n')};el('network').append(b)}}
+async function graph(){
+    for(const id of ['network','detail','evidence','decision-evidence','debt-results','risk-results','claim-result'])el(id).replaceChildren();
+    const g=await api(route()+'/graph?commit='+el('rev').value);
+    el('metrics').textContent=g.nodes.length+' Python file'+(g.nodes.length===1?'':'s')+' · '+g.edges.length+' resolved import'+(g.edges.length===1?'':'s')+' · '+g.skipped.length+' skipped';
+    if(!g.nodes.length)return;
+    const nodes=new Map(g.nodes.map(n=>[n.path,n]));
+    const picker=document.createElement('select');
+    picker.setAttribute('aria-label','Explore file');
+    for(const n of g.nodes)picker.add(new Option(n.path,n.path));
+    const diagram=document.createElement('div');
+    diagram.className='imports';
+    el('network').append(picker,diagram);
+    function focusFile(path){
+        picker.value=path;
+        diagram.replaceChildren();
+        const links=g.edges.filter(e=>e.source===path||e.target===path);
+        const incoming=links.filter(e=>e.target===path).map(e=>e.source);
+        const outgoing=links.filter(e=>e.source===path).map(e=>e.target);
+        for(const [label,paths] of [['Imported by',incoming],['Selected file',[path]],['Imports',outgoing]]){
+            const group=document.createElement('div');
+            const title=document.createElement('small');
+            title.textContent=label;
+            group.append(title);
+            if(!paths.length)group.append('None resolved');
+            for(const name of new Set(paths)){
+                const node=document.createElement(name===path?'strong':'button');
+                node.textContent=name;
+                if(name!==path)node.onclick=()=>focusFile(name);
+                group.append(node);
+            }
+            diagram.append(group);
+        }
+        const kinds={FunctionDef:'function',AsyncFunctionDef:'async function',ClassDef:'class'};
+        el('detail').textContent=[
+            ...links.map(e=>e.source+':'+e.line+' → '+e.target),
+            ...nodes.get(path).symbols.map(s=>(kinds[s.kind]||s.kind)+' '+s.name+' · line '+s.line)
+        ].join('\n');
+    }
+    picker.onchange=()=>focusFile(picker.value);
+    focusFile(g.edges[0]?.source||g.nodes[0].path);
+}
 el('importer').onsubmit=e=>{e.preventDefault();busy(async()=>repos((await api('/api/repositories',{source:el('source').value.trim()})).id))};
 el('repo').onchange=()=>busy(historyView);el('rev').onchange=()=>busy(graph);
 function citationLink(url,text){
@@ -957,6 +997,24 @@ function renderReport(report){
                     +'% ('+coverage.covered+'/'+coverage.statements+')'):'—');
             }
             for(const value of values)row.insertCell().textContent=value;
+        }
+        panel.append(table);
+    }else if(tests.baseline && tests.alternative){
+        const table=document.createElement('table');
+        const header=table.createTHead().insertRow();
+        for(const title of ['Snapshot','Test outcome','Exit','Wall time']){
+            const th=document.createElement('th');
+            th.scope='col';
+            th.textContent=title;
+            header.append(th);
+        }
+        const body=table.createTBody();
+        for(const [name,side] of [['Original',tests.baseline],['Replay',tests.alternative]]){
+            const row=body.insertRow();
+            const time=side.seconds??side.wall_seconds;
+            for(const value of [name,side.status,side.exit_code??'—',time==null?'—':time+' s']){
+                row.insertCell().textContent=value;
+            }
         }
         panel.append(table);
     }else{

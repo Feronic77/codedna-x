@@ -30,7 +30,7 @@ from .sandbox import paired
 from .store import Store, git
 from .verifier import ImportClaim, PairedClaim, verify_claim
 
-app = FastAPI(title="CodeDNA X")
+app = FastAPI(title="CodeDNA X", version="1.0.0")
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
 )

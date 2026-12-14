@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>CodeDNA X | Project report</title>
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;background:#dae4ea;color:#16283d;font:11.5pt/1.48 "Segoe UI",sans-serif}
+section{position:relative;width:210mm;height:296mm;padding:16mm 18mm;margin:auto;background:white;break-after:page}
+section:last-child{break-after:auto}header,footer{font-size:10pt;letter-spacing:1.5px;color:#136d65;font-weight:700;display:flex;justify-content:space-between;border-bottom:1px solid #b7caca;padding-bottom:12px}
+footer{position:absolute;bottom:12mm;left:18mm;right:18mm;border:0;border-top:1px solid #b7caca;padding:10px 0 0;letter-spacing:0;font-weight:500}
+h1{font-size:32pt;line-height:1.11;margin:26px 0 14px;letter-spacing:-1.3px}h2{font-size:16pt;margin:20px 0 6px}p{margin:6px 0 12px}
+strong,a{color:#096c63}img{display:block;width:100%;border-radius:8px;margin:17px auto 7px}small{font-size:10pt;color:#495e72}
+aside{background:#e4f5f1;border-left:4px solid #137668;padding:14px 18px;margin:16px 0}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{padding:9px;border-bottom:1px solid #c9d9de;text-align:right}th{background:#172c41;color:white}th:first-child,td:first-child{text-align:left}code{font-size:10pt}li{margin:7px 0}
+body{font-size:11pt;line-height:1.43}h2{margin-top:17px}section:first-of-type img{width:96%}
+</style>
+<section><header>SOFTWARE ENGINEERING <span>14 DEC 2026</span></header>
+<h1>CodeDNA X</h1>
+<h2>Counterfactual Software Evolution and Intelligence Engine Using Temporal Graph RAG</h2>
+<p>What would happen if a particular bug fix had never landed? CodeDNA X reconstructs an alternative Git history and runs the same tests against both versions. The dashboard connects observed changes to the source, issue, pull request and experiment.</p>
+<aside><strong>Result from Click</strong><br>Removing one progress-bar fix caused six failures in a 1,996-case suite. The original had zero failures. Both runs skipped 25 cases.</aside>
+<img src="dependency-explorer.png" alt="Invoice module and test depend on the selected price module">
+<small>Figure 1. Selecting price.py reveals both callers and their import lines at this revision.</small>
+<h2>Contribution</h2>
+<p>The system combines historical retrieval with controlled replay. It separates what Git records, what the tracer infers and what a test run demonstrates. That distinction matters when code moves or issue records are incomplete.</p>
+<footer>CodeDNA X &nbsp; / &nbsp; Portfolio edition 1.0.0 <span>01 &nbsp; Overview</span></footer></section>
+<section><header>CODEDNA X <span>IMPLEMENTATION</span></header>
+<h1>From a question to a test</h1>
+<h2>01 &nbsp; Pin the repository</h2>
+<p>FastAPI imports a local repository or public GitHub URL into a managed Git object store. The operator selects an immutable revision. The application reads committed files without importing their Python modules or touching the original working tree.</p>
+<h2>02 &nbsp; Retrieve the evidence</h2>
+<p>Python syntax trees supply definitions and import edges. The retriever combines text similarity, graph neighbors and Git history. Ollama can provide local embeddings. The tracer checks Git ancestry and the closing pull request independently. Ambiguous matches stop the trace.</p>
+<aside><strong>Click evidence chain</strong><br>ProgressBar.render_finish &rarr; <a href="https://github.com/pallets/click/issues/3571">issue #3571</a> &rarr; <a href="https://github.com/pallets/click/pull/3769">PR #3769</a> &rarr; <a href="https://github.com/pallets/click/commit/150d1071d69c5cdad7de78590013ffe56cf9e3bb">merge 150d1071d69c</a></aside>
+<h2>03 &nbsp; Change one historical decision</h2>
+<p>In a disposable copy, the operator can omit a commit, apply a fix earlier, retain a previous function or reverse a decision. The engine replays later changes and records conflicts. A reviewed resolution can be reused when its context matches.</p>
+<h2>04 &nbsp; Compare both versions</h2>
+<p>Docker isolates test execution with a non-root user, disabled networking, a read-only root filesystem and resource limits. Holding the test suite fixed prevents a removed fix from taking its regression test with it. SQLite stores the report and revision identifiers.</p>
+<h2>Control experiment &nbsp; / &nbsp; Invoice pricing</h2>
+<p>The original function returns 1 for a single item. Omitting the correction restores an extra unit. The same assertion then fails on the replay.</p>
+<table><tr><th>Snapshot</th><th>Test outcome</th><th>Exit code</th><th>Wall time</th></tr>
+<tr><td>Original</td><td>Passed</td><td>0</td><td>0.578 s</td></tr><tr><td>Replay</td><td>Failed</td><td>1</td><td>0.563 s</td></tr></table>
+<small>Evidence in docs/invoice-result.json. The changed file was price.py.</small>
+<footer>Python &nbsp; / &nbsp; FastAPI &nbsp; / &nbsp; Git &nbsp; / &nbsp; Docker <span>02 &nbsp; Method</span></footer></section>
+<section><header>CODEDNA X <span>EXPERIMENTAL RESULTS</span></header>
+<h1>What the evidence supports</h1>
+<h2>Real repository &nbsp; / &nbsp; Click</h2>
+<p>The experiment omitted the verified merge from a downstream history and reused a reviewed changelog resolution. The two containers used the same image and pytest suite at revision <code>f36d58bbd7f188178de2d4fe1d0292c510375ca7</code>.</p>
+<table><tr><th>Snapshot</th><th>Passed</th><th>Failed</th><th>Errors</th><th>Skipped</th><th>Time</th></tr>
+<tr><td>Original</td><td>1,971</td><td>0</td><td>0</td><td>25</td><td>6.562 s</td></tr>
+<tr><td>Replay</td><td>1,965</td><td>6</td><td>0</td><td>25</td><td>6.282 s</td></tr></table>
+<p>All six failures tested the final progress-bar position. This result concerns the recorded reconstruction and suite. It cannot predict every possible downstream development decision. The times describe single runs.</p>
+<h2>Retrieval and verification</h2>
+<ul><li>All 24 labeled Click and ItsDangerous questions met their expectations. All 31 returned citation chains passed validation. The empty experiment registry required abstention on every paired outcome.</li>
+<li>Six of nine independent confirmation questions met their labels. The three misses involved incomplete closure records or historical cutoffs.</li>
+<li>All 82 local project tests passed with Docker and Ollama enabled. Five hand-picked upstream function moves matched both source locations.</li></ul>
+<aside><strong>Interpretation</strong><br>An inferred move can link two definitions. Only a completed paired experiment establishes the observed test outcomes.</aside>
+<h2>Limits and follow-up</h2>
+<p>This edition targets local, single-operator Python analysis. Dynamic imports may be missed. Changed historical conflict inputs and merges with more than two parents can stop replay. Risk rankings remain heuristic. The 511-file prospective study closes January 11, 2027.</p>
+<small>Supporting files include docs/click-results.json, docs/heldout-evaluation.md, RESEARCH.md and PROGRESS.md. See docs/submission.md for the live demonstration.</small>
+<footer>CodeDNA X &nbsp; / &nbsp; Reproducible evaluation <span>03 &nbsp; Findings</span></footer></section></html>

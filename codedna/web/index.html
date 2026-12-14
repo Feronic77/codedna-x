@@ -2,7 +2,8 @@
 <link rel="stylesheet" href="/style.css"><header><strong>CodeDNA <em>X</em></strong><span>Software evolution laboratory</span><a href="/docs">API reference ↗</a></header><main>
 <h1>Repository workspace</h1><form id="importer"><label>GitHub URL or local repository path<input id="source" required placeholder="https://github.com/owner/project"></label><button>Import repository</button></form>
 <p id="status" role="status"></p><section><label>Repository<select id="repo"></select></label><label>Historical revision<select id="rev"></select></label></section>
-<article><h2>Dependency explorer</h2><p id="metrics"></p><div id="network"></div><pre id="detail"></pre></article>
+<nav><a href="#dependencies">Dependencies</a><a href="#query">Assistant</a><a href="#lab">Experiment lab</a><a href="#saved-reports">Reports</a></nav>
+<article id="dependencies"><h2>Dependency explorer</h2><p id="metrics"></p><div id="network"></div><pre id="detail"></pre></article>
 <article>
 <h2>Technical Debt Propagation</h2>
 <button id="analyze-debt">Analyze selected revision</button>
@@ -45,7 +46,7 @@
 <div id="decision-evidence" aria-live="polite"></div>
 </article>
 <article>
-<h2>Counterfactual laboratory</h2>
+<h2 id="lab">Counterfactual laboratory</h2>
 <p>Choose a historical change and a baseline for comparison.</p>
 <label>Intervention <select id="intervention"><option value="omit">Omit commit</option><option value="earlier">Apply fix earlier</option><option value="retain">Retain previous function implementation</option><option value="revert">Revert architectural decision</option></select></label>
 <label id="apply-after-field" hidden>Apply after commit SHA <input id="apply-after" placeholder="Full SHA of a commit before the fix"></label>

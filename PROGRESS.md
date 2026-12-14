@@ -645,3 +645,11 @@ The separate [five upstream examples](evaluation/scope_moves.py) matched 5/5 exp
 Docker was offline during the first suite run (80 passed, one failed). Started Docker Desktop, verified the paired test on its own and reran all 81 tests with Docker and Ollama enabled. All passed in 259.45 seconds with the existing Starlette TestClient deprecation warning. Earlier Click syntax produced escape warnings during the separate offline check. Ruff, JavaScript syntax and Git whitespace checks passed.
 
 Next, define a safe review path for historical merge conflicts with changed inputs. Keep automatic transfer disabled for such cases. The risk study window closes January 11, 2027. Publication requires owner approval.
+
+## Local portfolio edition 1.0.0 - 2026-12-14
+
+Closed the Python portfolio milestone for submission. Added a Windows launcher, reusable invoice registry, selectable incoming and outgoing imports, dashboard shortcuts, measured unittest outcomes, a [project report](docs/report.html) and [demonstration guide](docs/submission.md). The submission ZIP includes the exported PDF and a 25-second captioned walkthrough assembled from five real dashboard captures.
+
+All 82 tests passed with Docker and Ollama enabled in 153.92 seconds. The Starlette TestClient deprecation warning remains. Verified the final UI in Edge against a fresh locked installation with only runtime dependencies. The invoice demo at `fe64600bb07591993663dd2d9f36314feb1d69d4` omitted `40f1999980e5375b5126ef09f7edd999239792b9`. Original passed, replay failed, and only price.py changed. Reopened the [saved result](docs/invoice-result.json) after reload and checked the dependency explorer at 390 pixels. The browser test used the launcher with --no-browser and opened Edge separately. Checked PDF page spacing and the video duration and final frame.
+
+This is a local delivery. No tag, push or public release. Further research includes changed historical conflict inputs, more languages and risk calibration after the January 11, 2027 study cutoff. These are outside the submitted Python edition.

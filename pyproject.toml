@@ -1,6 +1,6 @@
 [project]
 name = "codedna-x"
-version = "0.3.0"
+version = "1.0.0"
 description = "An evidence-driven counterfactual Git history laboratory"
 requires-python = ">=3.12"
 dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
