@@ -77,7 +77,28 @@ def cases(label, repo):
     )
 
 
-def rename_fixture(store, repo, label, slug, *, edited_move=False, edited_symbol=False):
+def fixture_method(content, symbol):
+    scope, name = symbol.rsplit(".", 1)
+    matches = [
+        method
+        for cls in ast.parse(content).body
+        if isinstance(cls, ast.ClassDef) and cls.name == scope
+        for method in cls.body
+        if isinstance(method, ast.FunctionDef) and method.name == name
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def rename_fixture(
+    store,
+    repo,
+    label,
+    slug,
+    *,
+    edited_move=False,
+    edited_symbol=False,
+    scope_move=False,
+):
     """Build a controlled file move on a pinned upstream tree without a checkout."""
     local = store.root / f"{label['name']}-rename-fixture"
     shutil.copytree(repo, local / ".git")
@@ -129,13 +150,13 @@ def rename_fixture(store, repo, label, slug, *, edited_move=False, edited_symbol
     )
     assert count == 1
 
-    def update_source(content):
+    def update_source(content, path=new):
         oid = (
             git(local, "hash-object", "-w", "--stdin", input_bytes=content)
             .stdout.decode()
             .strip()
         )
-        git(local, "update-index", "--add", "--cacheinfo", f"{mode},{oid},{new}")
+        git(local, "update-index", "--add", "--cacheinfo", f"{mode},{oid},{path}")
 
     update_source(edited)
     rename_commit = commit_index(commit, stamp + 1, "Rename the benchmark function")
@@ -155,6 +176,7 @@ def rename_fixture(store, repo, label, slug, *, edited_move=False, edited_symbol
         ),
     )
     head = rename_commit
+    expected = "code"
     if edited_symbol:
         changed = renamed + "_edited"
         definition = f"def {renamed}(".encode()
@@ -165,14 +187,14 @@ def rename_fixture(store, repo, label, slug, *, edited_move=False, edited_symbol
                 b"self._completed_intervals = 0",
                 b"self._completed_intervals = 1",
             )
-            expected = "code"
         else:
             old_value, new_value = b"tz=timezone.utc", b"tz=timezone.max"
             expected = "none"
         assert old_value in after.split(b"\n    def ", 1)[0]
-        update_source(
+        edited = (
             before + f"def {changed}(".encode() + after.replace(old_value, new_value, 1)
         )
+        update_source(edited)
         head = commit_index(
             rename_commit, stamp + 2, "Rename and edit the benchmark function"
         )
@@ -184,6 +206,38 @@ def rename_fixture(store, repo, label, slug, *, edited_move=False, edited_symbol
                 expected,
             ),
         )
+        renamed = changed
+    if scope_move:
+        method = fixture_method(edited, f"{scope}.{renamed}")
+        assert method and not method.decorator_list
+        lines = edited.splitlines(keepends=True)
+        start, end = method.lineno - 1, method.end_lineno
+        definition = b"".join(lines[start:end])
+        update_source(b"".join(lines[:start] + lines[end:]))
+        package = new.rsplit("/", 1)[0]
+        update_source(b"class Relocated:\n" + definition, f"{package}/relocated.py")
+        head = commit_index(
+            head, stamp + 3, "Move the method to a different class and module"
+        )
+        questions += (
+            (
+                "scope-move",
+                head,
+                f"Trace Relocated.{renamed} to paired test results",
+                expected,
+            ),
+        )
+        # The copy is a later child so it cannot make the earlier move ambiguous.
+        update_source(b"class Duplicated:\n" + definition, f"{package}/duplicated.py")
+        head = commit_index(head, stamp + 4, "Copy the method and keep its source")
+        questions += (
+            (
+                "scope-copy",
+                head,
+                f"Trace Duplicated.{renamed} to paired test results",
+                "none",
+            ),
+        )
     git(local, "update-ref", "HEAD", head)
     item = store.ingest(str(local))
     managed, _ = store.resolve(item["id"])
@@ -191,35 +245,60 @@ def rename_fixture(store, repo, label, slug, *, edited_move=False, edited_symbol
     return item, managed, questions
 
 
-def audit_symbol_chain(repo, label, revision, nodes):
+def expected_lineage(repo, label, case):
+    """List expected transitions oldest first, independently of the returned chains."""
+    name, revision, question, expected = case
+    if expected != "code" or name not in {"edited-function", "scope-move"}:
+        return []
+    path = label["path"].removesuffix(".py") + "_renamed.py"
+    renamed = label["symbol"] + "_renamed"
+    steps = []
+    if name == "scope-move":
+        moved = question.split()[1]
+        parent = out(repo, "rev-parse", revision + "^1")
+        source = label["symbol"].split(".")[0] + "." + moved.split(".")[1]
+        destination = path.rsplit("/", 1)[0] + "/relocated.py"
+        steps.append(
+            ((parent, path, source), (revision, destination, moved), "Moved definition")
+        )
+        if source == renamed:
+            return steps
+        revision = parent
+    parent = out(repo, "rev-parse", revision + "^1")
+    steps.insert(
+        0,
+        (
+            (parent, path, renamed),
+            (revision, path, renamed + "_edited"),
+            "Renamed definition",
+        ),
+    )
+    return steps
+
+
+def audit_symbol_chain(repo, step, nodes):
     """Verify both inferred endpoints against the fixture's local Git objects."""
     if len(nodes) != 2:
         return False
-    path = label["path"].removesuffix(".py") + "_renamed.py"
-    parent = out(repo, "rev-parse", revision + "^1")
-    previous = label["symbol"] + "_renamed"
-    endpoints = ((parent, previous), (revision, previous + "_edited"))
-    for node, (sha, symbol) in zip(nodes, endpoints, strict=True):
+    previous, current, relation = step
+    methods = []
+    for node, (sha, path, symbol), role in zip(
+        nodes, (previous, current), ("Previous definition", relation), strict=True
+    ):
         if (
             node["kind"] != "lineage"
+            or node.get("relation") != role
             or node.get("commit") != sha
             or node.get("path") != path
             or node.get("symbol") != symbol
             or node.get("url")
         ):
             return False
-        scope, name = symbol.rsplit(".", 1)
-        tree = ast.parse(git(repo, "show", f"{sha}:{path}").stdout)
-        lines = [
-            method.lineno
-            for cls in tree.body
-            if isinstance(cls, ast.ClassDef) and cls.name == scope
-            for method in cls.body
-            if isinstance(method, ast.FunctionDef) and method.name == name
-        ]
-        if lines != [node.get("line")]:
+        method = fixture_method(git(repo, "show", f"{sha}:{path}").stdout, symbol)
+        if method is None or method.lineno != node.get("line"):
             return False
-    return True
+        methods.append(ast.dump(method))
+    return relation != "Moved definition" or methods[0] == methods[1]
 
 
 def score(repo, label, slug, case, answer):
@@ -232,7 +311,7 @@ def score(repo, label, slug, case, answer):
     ]
     closure = [*prefix]
     valid = []
-    edited = name == "edited-function"
+    lineage = expected_lineage(repo, label, case)
     inferred_count = 0
     file_only = name in {"file", "renamed-file"}
     required_issues = {label["issue"]}
@@ -241,11 +320,12 @@ def score(repo, label, slug, case, answer):
     seen_issues = set()
     for chain in answer.get("chains", []):
         nodes = chain["nodes"]
-        if edited and chain["classification"] == INFERRED:
-            inferred_count += 1
+        if chain.get("classification") == INFERRED:
             valid.append(
-                expected == "code" and audit_symbol_chain(repo, label, revision, nodes)
+                inferred_count < len(lineage)
+                and audit_symbol_chain(repo, lineage[inferred_count], nodes)
             )
+            inferred_count += 1
             continue
         links = [(node["kind"], node.get("url")) for node in nodes]
         if file_only:
@@ -271,7 +351,7 @@ def score(repo, label, slug, case, answer):
             and code["commit"] == label["merge"]
             and code["diff_url"] == prefix[-1][1]
             and (
-                not edited
+                not lineage
                 or (
                     chain["classification"] == SUPPORTED
                     and code["text"] == f"{label['symbol']} · {label['path']}"
@@ -280,7 +360,7 @@ def score(repo, label, slug, case, answer):
             )
             and (not suffix or 1 <= line <= len(source))
             and (
-                not name.endswith("function")
+                not (name.endswith("function") or lineage)
                 or (
                     line == label["line"]
                     and f"def {label['symbol'].split('.')[-1]}(" in source[line - 1]
@@ -289,8 +369,12 @@ def score(repo, label, slug, case, answer):
         )
     abstained = answer["classification"] == UNKNOWN
     chains_correct = not valid if expected == "none" else bool(valid) and all(valid)
-    if edited and expected == "code":
-        chains_correct = chains_correct and inferred_count == 1 and len(valid) == 2
+    if lineage:
+        chains_correct = (
+            chains_correct
+            and inferred_count == len(lineage)
+            and len(valid) == len(lineage) + 1
+        )
     if file_only:
         choices = answer.get("trace_choices", [])
         chains_correct = chains_correct and required_issues <= seen_issues
@@ -315,7 +399,7 @@ def score(repo, label, slug, case, answer):
             for chain in answer.get("chains", [])
         ],
     }
-    if edited:
+    if name in {"edited-function", "scope-move", "scope-copy"}:
         row["chain_classifications"] = [
             chain["classification"] for chain in answer.get("chains", [])
         ]
@@ -376,7 +460,7 @@ def audit_file_chain(repo, label, slug, nodes):
     )
 
 
-def evaluate(*, edited_move=False, edited_symbol=False):
+def evaluate(*, edited_move=False, edited_symbol=False, scope_move=False):
     from pytest import MonkeyPatch
 
     with (
@@ -402,6 +486,7 @@ def evaluate(*, edited_move=False, edited_symbol=False):
                     slug,
                     edited_move=edited_move,
                     edited_symbol=edited_symbol,
+                    scope_move=scope_move,
                 )
                 rows = []
                 for imported, source, questions in (
@@ -454,10 +539,19 @@ def main():
         action="store_true",
         help="Add a long-method rename with a small edit and a one-statement abstention control.",
     )
+    parser.add_argument(
+        "--scope-move",
+        action="store_true",
+        help="Move a method to a new class in another module, then test a copy that keeps its source.",
+    )
     args = parser.parse_args()
     args.output.write_text(
         json.dumps(
-            evaluate(edited_move=args.edited_move, edited_symbol=args.edited_symbol),
+            evaluate(
+                edited_move=args.edited_move,
+                edited_symbol=args.edited_symbol,
+                scope_move=args.scope_move,
+            ),
             indent=2,
         )
         + "\n",

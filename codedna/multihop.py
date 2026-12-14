@@ -4,7 +4,7 @@ import re
 from pathlib import PurePosixPath
 
 from .analysis import redact
-from .code_trace import discover
+from .code_trace import MOVED, discover
 from .decisions import trace
 from .store import git
 from .verifier import INFERRED, SUPPORTED, UNKNOWN, VERIFIED, paired_observation
@@ -113,11 +113,17 @@ def ask_chain(repo, selected, store, key, query, *, historical, trace_offset=0):
         if len(names) > 1 or len(paths) > 1:
             return _answer("Select one Python file or function to trace at a time.")
         target = TRACE_TARGET.search(query)
+        # Preserve an explicit top-level function in "Trace sign in signing.py".
+        scoped = target and re.match(
+            r'[`"]?\s+(?:in|from)\s+[`"]?(?:[\w.-]+/)*[\w.-]+\.py\b',
+            query[target.end() :],
+            re.IGNORECASE,
+        )
         symbol = (
             names[0]
             if names
             else target[1].rstrip(".")
-            if target and not paths
+            if target and (not paths or scoped)
             else None
         )
         if not paths and not symbol:
@@ -229,18 +235,22 @@ def _render_trace(repo, selected, store, key, finding, number, paths, code):
         }
         for item in files[:5]
     ]
-    renames = finding.get("trace_renames", ())
-    for previous, renamed in renames:
+    lineage = finding.get("trace_lineage", ())
+    for previous, current in lineage:
+        if current["relation"] == MOVED:
+            text = (
+                f"{previous['symbol']} likely moved in {current['commit'][:12]}. "
+                "The same definition appears once in each snapshot. "
+                "It disappeared from the old location as it appeared at the new one."
+            )
+        else:
+            text = (
+                f"{previous['symbol']} likely became {current['symbol']} in "
+                f"{current['commit'][:12]}. The signatures match and one statement "
+                "changed. Each definition has only one matching counterpart in its scope."
+            )
         chains.append(
-            {
-                "classification": INFERRED,
-                "text": (
-                    f"{previous['symbol']} likely became {renamed['symbol']} in "
-                    f"{renamed['commit'][:12]}. The signatures match and one statement "
-                    "changed. Each definition has only one matching counterpart in its scope."
-                ),
-                "nodes": [previous, renamed],
-            }
+            {"classification": INFERRED, "text": text, "nodes": [previous, current]}
         )
     observations = 0
     for report_id, intervention in store.reports_for_intervention(key, sha):
@@ -283,8 +293,17 @@ def _render_trace(repo, selected, store, key, finding, number, paths, code):
     message = (
         f"Issue #{number} was closed by PR #{closing['number']}, merged as {sha[:12]}."
     )
-    if renames:
-        message += " The link to the requested function depends on an inferred rename."
+    if lineage:
+        has_move = any(current["relation"] == MOVED for _, current in lineage)
+        has_rename = any(current["relation"] != MOVED for _, current in lineage)
+        kind = (
+            "move and rename"
+            if has_move and has_rename
+            else "move"
+            if has_move
+            else "rename"
+        )
+        message += f" The link to the requested function depends on an inferred {kind}."
     selected_path = finding.get("trace_selected_path")
     if selected_path and selected_path != finding["trace_path"]:
         message += f" The cited path at the merge was {redact(finding['trace_path'])}."

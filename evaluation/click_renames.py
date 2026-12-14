@@ -53,7 +53,7 @@ def audit(repo, head, commit, path, old, new):
     change = changes[0]
     observed = [
         (node["commit"], node["path"], node["symbol"], node["line"])
-        for pair in change.renames
+        for pair in change.lineage
         for node in pair
     ]
     if not observed and len(changes) == 1 and change.before is None:

@@ -2,7 +2,6 @@
 
 import ast
 import re
-from copy import copy
 from dataclasses import dataclass
 from difflib import unified_diff
 from pathlib import PurePosixPath
@@ -13,9 +12,12 @@ from .analysis import redact, snapshot
 from .decisions import trace
 from .github_evidence import REMOTE, _get, public_pull_records
 from .retain import function_scope, resolve_function
+from .scope_moves import function_shape, moved_from
 from .store import git, out
 
 HISTORY_LIMIT = 60
+MAX_SCOPE_MOVES = 4
+MOVED = "Moved definition"
 PR_LIMIT = 12
 FILE_MATCH_LIMIT = 5
 PR_HINT = re.compile(
@@ -87,6 +89,7 @@ def _unique_move(repo, commit, source, destination):
 def _path_history(repo, selected, current_path):
     history = git(
         repo,
+        "--literal-pathspecs",
         "log",
         f"-{HISTORY_LIMIT}",
         "--first-parent",
@@ -164,14 +167,6 @@ def _definition(source, symbol):
     )
 
 
-def _shape(node, *, header=False):
-    unnamed = copy(node)
-    unnamed.name = ""
-    if header:
-        unnamed.body = []
-    return ast.dump(unnamed)
-
-
 def _statements(node):
     return [(ast.dump(stmt), sum(1 for _ in ast.walk(stmt))) for stmt in _body(node)]
 
@@ -202,10 +197,10 @@ def _one_statement_edit(before, after):
 
 def _edited_matches(target, functions):
     """Include unchanged copies so that they also block an ambiguous match."""
-    header = _shape(target, header=True)
+    header = function_shape(target, header=True)
     body = _statements(target)
     for node in functions:
-        if header == _shape(node, header=True):
+        if header == function_shape(node, header=True):
             other = _statements(node)
             if body == other or _one_statement_edit(body, other):
                 yield node
@@ -232,8 +227,8 @@ def _previous_symbol(before, after, symbol):
     if any(getattr(node, "name", None) == target.name for node in previous):
         return None
     prior, present = functions(previous), functions(current)
-    shape = _shape(target)
-    predecessors = [node for node in prior if _shape(node) == shape]
+    shape = function_shape(target)
+    predecessors = [node for node in prior if function_shape(node) == shape]
     exact = bool(predecessors)
     if not exact:
         predecessors = list(_edited_matches(target, prior))
@@ -245,7 +240,7 @@ def _previous_symbol(before, after, symbol):
     if sum(getattr(node, "name", None) == old.name for node in previous) != 1:
         return None
     if exact:
-        successors = [node for node in present if _shape(node) == shape]
+        successors = [node for node in present if function_shape(node) == shape]
     else:
         if _statements(old) == _statements(target):
             return None
@@ -264,7 +259,7 @@ class HistoryChange:
     symbol: str | None = None
     before: tuple[int, list[str], list[str]] | None = None
     after: tuple[int, list[str], list[str]] | None = None
-    renames: tuple[tuple[dict, dict], ...] = ()
+    lineage: tuple[tuple[dict, dict], ...] = ()
 
 
 def _lineage_node(commit, path, symbol, line, relation):
@@ -280,10 +275,17 @@ def _lineage_node(commit, path, symbol, line, relation):
 
 
 def _function_history(repo, selected, path, symbol):
-    renames = ()
-    for sha, subject, current_path, previous_path, inferred_move in _path_history(
-        repo, selected, path
-    ):
+    lineage = ()
+    moves = 0
+    inferred_move = False
+    history = _path_history(repo, selected, path)
+    # Switching to a predecessor's path must not restart the history budget.
+    for _ in range(HISTORY_LIMIT):
+        entry = next(history, None)
+        if entry is None:
+            return
+        sha, subject, current_path, previous_path, edited_file = entry
+        inferred_move |= edited_file
         current = _read_python(repo, sha, current_path)
         after = _definition(current, symbol)
         if after is None:
@@ -310,7 +312,33 @@ def _function_history(repo, selected, path, symbol):
                             sha, current_path, symbol, after[0], "Renamed definition"
                         ),
                     )
-                    renames = (pair, *renames)
+                    lineage = (pair, *lineage)
+            elif moves < MAX_SCOPE_MOVES and current_path == previous_path:
+                old = moved_from(
+                    repo,
+                    sha,
+                    current_path,
+                    symbol,
+                    resolve_function(current[0], symbol),
+                )
+                if old:
+                    pair = (
+                        _lineage_node(
+                            old.commit,
+                            old.path,
+                            old.symbol,
+                            old.line,
+                            "Previous definition",
+                        ),
+                        _lineage_node(sha, current_path, symbol, after[0], MOVED),
+                    )
+                    lineage = (pair, *lineage)
+                    moves += 1
+                    symbol = old.symbol
+                    if old.path != current_path:
+                        history = _path_history(repo, old.commit, old.path)
+                    # An unchanged move alone is not an implementation change.
+                    continue
         if before is None or before[1] != after[1]:
             yield HistoryChange(
                 sha,
@@ -320,7 +348,7 @@ def _function_history(repo, selected, path, symbol):
                 symbol,
                 before,
                 after,
-                renames,
+                lineage,
             )
         if before is None:
             return
@@ -449,7 +477,7 @@ def discover(repo, selected, paths, symbol, store, key, *, historical, offset=0)
                         "trace_path": path,
                         "trace_selected_path": selected_path,
                         "trace_inferred_file_move": change.inferred_move,
-                        "trace_renames": change.renames,
+                        "trace_lineage": change.lineage,
                     },
                     code,
                 )

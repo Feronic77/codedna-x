@@ -133,6 +133,14 @@ The tracer compares Python syntax trees, ignoring docstring-only changes to a fu
 
 The dashboard labels each such rename **Inferred** and cites both definitions by commit, path and line. A change at the rename itself uses the real before-and-after diff. An earlier merge uses the name and location at that merge. GitHub closure and recorded tests keep their own evidence labels. A complete trace that depends on an inferred rename stays **Inferred** overall. Missing paired results still give **Insufficient evidence**.
 
+#### Following a function between classes and modules
+
+If the definition is missing at the same location in the first parent and no same-scope rename matches, the tracer looks for an unchanged function in another class or module. The leaf name and full Python syntax tree must match, including decorators, annotations and docstrings. Formatting and comments can differ. To avoid matching trivial stubs, the body excluding its docstring must have at least seven syntax nodes.
+
+Both trees must have exactly one matching definition, counting duplicates under other names. The old location must disappear and the new one must be absent in the parent. Local functions and conditional definitions can block a match but cannot serve as endpoints. The scan reads regular Python blobs in a single Git batch, deduplicates identical blobs and counts each path separately. An unreadable source or a tree over 500 Python files, 250,000 bytes per file or 8 MiB total stops this inference.
+
+The tracer follows at most four such moves within the original 60 path-history entries. It resumes from the old path at the parent revision. A pure move contributes an **Inferred** pair of source locations. The implementation diff and GitHub evidence still come from the historical change. Identical syntax does not guarantee identical behavior when surrounding imports or class state differ.
+
 #### Checking GitHub evidence
 
 Each trace request checks up to 12 PR candidates from merge or squash subjects. A PR must have the exact GitHub merge SHA, and an issue mentioned with a closing keyword must independently confirm that PR and SHA in its closure record. Candidates with matching saved experiments receive priority. File-only traces pause after five verified PRs or 12 candidate checks and return `next_trace_offset` when candidates remain in the 60-commit search. Submit that offset as `trace_offset` with the same query, repository, and revision. The dashboard appends results without changing snapshots. If several changes match a page, the response classifies the intended change as insufficient evidence and includes issue and PR choices. Individual repository citations and sandbox observations retain their own classifications.
